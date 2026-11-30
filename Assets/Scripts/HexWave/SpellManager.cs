@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using JackyUtility;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -12,6 +13,15 @@ namespace NangClicker.HexWave
         [SerializeField] private HexWaveManager waveManager;
         [SerializeField] private Camera inputCamera;
         [SerializeField] private HexSpellPreviewRenderer preview;
+        [SerializeField] private bool showRangePreview;
+        [SerializeField] private ChantVisualController chantVisuals;
+        [Min(0)] [SerializeField] private float defaultCooldownSeconds = 3f;
+        [Tooltip("Optional duration by slot index. Negative or missing entries use the default.")]
+        [SerializeField] private float[] slotCooldownOverrides = System.Array.Empty<float>();
+
+        private double[] cooldownEnds = System.Array.Empty<double>();
+        private int castingSlot = -1;
+        private bool wasShowingRangePreview;
         [SerializeField] private Key_HexSpellPP[] slots = { Key_HexSpellPP.Line, Key_HexSpellPP.ChargedTriangle, Key_HexSpellPP.ResonanceCage };
         [SerializeField] private int selectedSlot;
         [SerializeField] private HexSpellDirectionMode directionMode = HexSpellDirectionMode.PlayerToTarget;
@@ -24,7 +34,25 @@ namespace NangClicker.HexWave
         private HexSpellWave activeCast;
         private HexSpellProperty chargingSpell;
         private float chargingMultiplier;
+        private readonly List<MagicCircleBehaviour> chargingCircles = new List<MagicCircleBehaviour>();
         public int SelectedSlot => selectedSlot;
+        public int CastingSlot => castingSlot;
+
+        public float GetCooldownRemaining(int slot) =>
+            slot >= 0 && slot < cooldownEnds.Length
+                ? Mathf.Max(0, (float)(cooldownEnds[slot] - Time.timeAsDouble))
+                : 0;
+
+        private void StartCooldown(int slot)
+        {
+            if (slot < 0 || slot >= slots.Length) return;
+            if (cooldownEnds.Length != slots.Length) System.Array.Resize(ref cooldownEnds, slots.Length);
+            float seconds = defaultCooldownSeconds;
+            if (slot < slotCooldownOverrides.Length && slotCooldownOverrides[slot] >= 0)
+                seconds = slotCooldownOverrides[slot];
+            if (HexSpellProperty.Finite(seconds))
+                cooldownEnds[slot] = Time.timeAsDouble + Mathf.Max(0, seconds);
+        }
         public int Direction => activeCast != null ? activeCast.Direction :
             directionMode == HexSpellDirectionMode.ManualRotation ? direction : lastAutoDirection;
         public HexSpellDirectionMode DirectionMode => directionMode;
@@ -42,6 +70,7 @@ namespace NangClicker.HexWave
             if (waveManager == null) waveManager = GetComponent<HexWaveManager>();
             if (inputCamera == null) inputCamera = Camera.main;
             if (preview == null) preview = GetComponent<HexSpellPreviewRenderer>();
+            if (chantVisuals == null) chantVisuals = GetComponent<ChantVisualController>();
         }
         public HexSpellProperty GetSpell(int slot)
         {
@@ -92,12 +121,19 @@ namespace NangClicker.HexWave
         }
         public bool BeginAt(HexCoordinate origin)
         {
-            if (activeCast != null || waveManager == null) return false;
+            if (activeCast != null || waveManager == null || GetCooldownRemaining(selectedSlot) > 0) return false;
             if (!TryPlayer(out var player, out _)) return false;
             int castDirection = AimDirection(origin);
             chargingSpell = SelectedSpell; chargingMultiplier = strengthMultiplier;
             activeCast = waveManager.BeginSpell(chargingSpell, origin, castDirection, chargingMultiplier);
-            if (activeCast != null) { lockedPlayer = player; player.AcquireMovementLock(this); }
+            if (activeCast != null)
+            {
+                castingSlot = selectedSlot;
+                lockedPlayer = player;
+                player.AcquireMovementLock(this);
+                BeginMagicCircles();
+                if (chantVisuals != null && chantVisuals.isActiveAndEnabled) chantVisuals.Begin(activeCast, waveManager, player.GetComponent<HexPlayerMotor>());
+            }
             return activeCast != null;
         }
         public bool ReleaseCurrent()
@@ -106,18 +142,37 @@ namespace NangClicker.HexWave
             bool result = false;
             if (IsReady) result = waveManager.ReleaseSpell(activeCast);
             else waveManager.CancelSpell(activeCast);
-            ReleaseMovementLock(); activeCast = null; chargingSpell = null; if (preview != null) preview.Hide();
+            FinishSession(result);
             return result;
         }
         public void CancelCurrent()
         {
             if (activeCast != null && waveManager != null) waveManager.CancelSpell(activeCast);
-            ReleaseMovementLock(); activeCast = null; chargingSpell = null; if (preview != null) preview.Hide();
+            FinishSession(false);
         }
+        private void FinishSession(bool released)
+        {
+            if (activeCast != null)
+            {
+                StartCooldown(castingSlot);
+                EndMagicCircles(released);
+                if (chantVisuals != null) chantVisuals.End();
+            }
+            ReleaseMovementLock();
+            activeCast = null;
+            chargingSpell = null;
+            castingSlot = -1;
+            if (preview != null) preview.Hide();
+        }
+
         private void Update()
         {
+            if (!showRangePreview && preview != null && wasShowingRangePreview) preview.Hide();
+            wasShowingRangePreview = showRangePreview;
             if (activeCast != null && activeCast.Phase != HexCastPhase.Charging && activeCast.Phase != HexCastPhase.Ready)
-            { ReleaseMovementLock(); activeCast = null; chargingSpell = null; }
+            {
+                FinishSession(activeCast.Phase == HexCastPhase.Released);
+            }
             bool locked = Time.timeScale <= 0 || inputCamera == null || !inputCamera.isActiveAndEnabled ||
                 inputCamera.TryGetComponent<CameraBase>(out var cameraBase) && cameraBase.IsInputLocked || EditingText();
             if (locked) { CancelCurrent(); return; }
@@ -128,7 +183,8 @@ namespace NangClicker.HexWave
             if (activeCast != null)
             {
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) { CancelCurrent(); return; }
-                if (preview != null && chargingSpell != null)
+                UpdateMagicCircles();
+                if (showRangePreview && preview != null && chargingSpell != null)
                     preview.Show(waveManager, chargingSpell, activeCast.Origin, activeCast.Direction, chargingMultiplier);
                 if (Input.GetMouseButtonUp(0)) ReleaseCurrent();
                 else if (!Input.GetMouseButton(0)) CancelCurrent();
@@ -143,11 +199,46 @@ namespace NangClicker.HexWave
             { if (preview != null) preview.Hide(); return; }
             if (cell == null || !waveManager.TryGetCell(cell.Coordinate, out var owned) || cell != owned)
             { if (preview != null) preview.Hide(); return; }
-            if (preview != null) preview.Show(waveManager, spell, cell.Coordinate, AimDirection(cell.Coordinate), strengthMultiplier);
+            if (showRangePreview && preview != null) preview.Show(waveManager, spell, cell.Coordinate, AimDirection(cell.Coordinate), strengthMultiplier);
             if (Input.GetMouseButtonDown(0)) BeginAt(cell.Coordinate);
         }
         private void OnApplicationFocus(bool focused) { if (!focused) CancelCurrent(); }
         private void OnDisable() => CancelCurrent();
+
+        private void BeginMagicCircles()
+        {
+            var style = chargingSpell.magicCircleStyle;
+            var layout = chargingSpell.magicCircleLayout;
+            if (style == null || style.material == null || style.layers.Count == 0 || layout == null) return;
+
+            foreach (var placement in layout.BuildPlacements(activeCast, waveManager))
+            {
+                var instance = new GameObject($"Magic Circle {placement.Cell}");
+                instance.transform.SetParent(transform, false);
+                var circle = instance.AddComponent<MagicCircleBehaviour>();
+                circle.Initialize(style, waveManager, placement, activeCast.Direction);
+                chargingCircles.Add(circle);
+            }
+            UpdateMagicCircles();
+        }
+
+        private void UpdateMagicCircles()
+        {
+            foreach (var circle in chargingCircles)
+                if (circle != null) circle.SetCharge(ChargeProgress, IsReady);
+        }
+
+        private void EndMagicCircles(bool released)
+        {
+            foreach (var circle in chargingCircles)
+            {
+                if (circle == null) continue;
+                circle.SetCharge(ChargeProgress, ChargeProgress >= 1);
+                circle.End(released);
+            }
+            chargingCircles.Clear();
+        }
+
         private static bool EditingText()
         {
             var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;

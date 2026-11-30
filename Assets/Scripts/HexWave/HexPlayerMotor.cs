@@ -28,6 +28,9 @@ namespace NangClicker.HexWave
         private bool grounded;
         public bool IsGrounded => grounded;
         public HexCellView SupportCell => support;
+        public HexCoordinate SpawnCell => spawnCell;
+        public Vector3 FootPosition => transform.TransformPoint(controller.center - Vector3.up * (controller.height * 0.5f));
+        private bool IsWall(HexCellView cell) => cell.IsWall || terrain.IsRaisedTerrain(cell.Coordinate);
         public bool InputAllowed => agent != null && !agent.IsMovementLocked &&
             (movementLocks == null || movementLocks.InputEnabled) && Time.timeScale > 0 && IsActivePlayer();
         private bool IsActivePlayer() => PlayerManager.Instance == null || PlayerManager.Instance.ActivePlayer == agent;
@@ -43,7 +46,7 @@ namespace NangClicker.HexWave
             if (terrain != null) { if (!terrain.IsInitialized) terrain.RebuildGrid(); Respawn(); }
         }
         public bool TryGetCurrentCell(out HexCellView cell)
-        { cell = null; return terrain != null && terrain.TryGetCellAtWorld(transform.position, out cell) && !cell.IsWall; }
+        { cell = null; return terrain != null && terrain.TryGetCellAtWorld(transform.position, out cell) && !IsWall(cell); }
         private bool EditingText()
         {
             var obj = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
@@ -73,7 +76,7 @@ namespace NangClicker.HexWave
                 (target.sqrMagnitude > planarVelocity.sqrMagnitude ? acceleration : deceleration) * dt) : Vector3.zero;
             // Wall roles remain non-walkable even when their authored top is flush with the floor.
             var destination = transform.position + planarVelocity * dt;
-            if (terrain.TryGetCellAtWorld(destination, out var tile) && tile.IsWall) planarVelocity = Vector3.zero;
+            if (terrain.TryGetCellAtWorld(destination, out var tile) && IsWall(tile)) planarVelocity = Vector3.zero;
             verticalVelocity = grounded ? -2 : Mathf.Max(-maxFallSpeed, verticalVelocity - gravity * dt);
             var flags = controller.Move((planarVelocity + Vector3.up * verticalVelocity) * dt);
             if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0) verticalVelocity = 0;
@@ -104,7 +107,7 @@ namespace NangClicker.HexWave
             float foot = transform.position.y + controller.center.y - controller.height * 0.5f;
             var ray = new Ray(new Vector3(transform.position.x, foot + groundProbe, transform.position.z), Vector3.down);
             if (terrain.TryRaycastCell(ray, out var cell, out var hit, groundProbe * 2 + controller.skinWidth) &&
-                !cell.IsWall && hit.normal.y > 0.65f && hit.point.y <= foot + groundProbe)
+                !IsWall(cell) && hit.normal.y > 0.65f && hit.point.y <= foot + groundProbe)
             {
                 support = cell; supportTop = cell.SurfacePoint.y;
                 grounded = foot - hit.point.y <= groundProbe;
@@ -114,7 +117,7 @@ namespace NangClicker.HexWave
         }
         public void Respawn()
         {
-            if (terrain == null || !terrain.TryGetCell(spawnCell, out var cell) || cell.IsWall) return;
+            if (terrain == null || !terrain.TryGetCell(spawnCell, out var cell) || IsWall(cell)) return;
             bool enabled = controller.enabled; controller.enabled = false;
             transform.position = cell.SurfacePoint + Vector3.up * 0.03f;
             controller.enabled = enabled; planarVelocity = Vector3.zero; verticalVelocity = -2;

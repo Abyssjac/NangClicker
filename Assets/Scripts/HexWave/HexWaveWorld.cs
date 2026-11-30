@@ -14,6 +14,16 @@ namespace NangClicker.HexWave
             public double start, end;
             public long order;
         }
+        private sealed class RaisedTerrain
+        {
+            public HexBoundarySource source;
+            public float height;
+            public double start, fallStart;
+        }
+
+        private const double TerrainBlendSeconds = 0.24;
+        private readonly Dictionary<HexCoordinate, RaisedTerrain> raisedTerrain = new Dictionary<HexCoordinate, RaisedTerrain>();
+        private readonly Predicate<HexCoordinate> canOccupyTerrain;
         private readonly Predicate<HexCoordinate> baseMovable;
         private readonly Func<HexCoordinate, HexBoundarySource> sceneBoundary;
         private readonly Func<Key_HexBoundaryProfilePP, HexBoundaryProfileProperty> profiles;
@@ -25,16 +35,43 @@ namespace NangClicker.HexWave
         private long nextOrder;
         public double Time { get; private set; }
         public int WallVersion { get; private set; }
-        public int ActiveWallCount => wallLeases.Count;
+        public int TerrainVersion { get; private set; }
+        public int ActiveWallCount => wallLeases.Count + raisedTerrain.Count;
         public IReadOnlyList<HexSpellWave> Casts => casts;
-        public bool IsIdle => casts.Count == 0 && wallLeases.Count == 0;
+        public bool IsIdle => casts.Count == 0 && wallLeases.Count == 0 && raisedTerrain.Count == 0;
         public string LastError { get; private set; }
         public HexWaveWorld(Predicate<HexCoordinate> baseMovable, Func<HexCoordinate, HexBoundarySource> sceneBoundary,
-            Func<Key_HexBoundaryProfilePP, HexBoundaryProfileProperty> profiles)
-        { this.baseMovable = baseMovable; this.sceneBoundary = sceneBoundary; this.profiles = profiles; }
+            Func<Key_HexBoundaryProfilePP, HexBoundaryProfileProperty> profiles, Predicate<HexCoordinate> canOccupyTerrain = null)
+        { this.baseMovable = baseMovable; this.sceneBoundary = sceneBoundary; this.profiles = profiles; this.canOccupyTerrain = canOccupyTerrain; }
         public bool BaseMovable(HexCoordinate cell) => baseMovable(cell);
-        public bool IsBlocked(HexCoordinate cell) => !baseMovable(cell) || wallLeases.ContainsKey(cell);
-        public bool IsTemporaryWall(HexCoordinate cell) => baseMovable(cell) && wallLeases.ContainsKey(cell);
+        public bool IsRaisedTerrain(HexCoordinate cell) => raisedTerrain.ContainsKey(cell);
+        public bool IsBlocked(HexCoordinate cell) => !baseMovable(cell) || IsTemporaryWall(cell);
+        public bool IsTemporaryWall(HexCoordinate cell) => baseMovable(cell) && (wallLeases.ContainsKey(cell) || IsRaisedTerrain(cell));
+        public float TerrainHeight(HexCoordinate cell)
+        {
+            if (!raisedTerrain.TryGetValue(cell, out var terrain)) return 0;
+            float up = Mathf.SmoothStep(0, 1, (float)((Time - terrain.start) / TerrainBlendSeconds));
+            float down = Mathf.SmoothStep(1, 0, (float)((Time - terrain.fallStart) / TerrainBlendSeconds));
+            return terrain.height * up * down;
+        }
+
+        public bool LowerTerrain(HexCoordinate cell)
+        {
+            if (!raisedTerrain.TryGetValue(cell, out var terrain) || terrain.fallStart <= Time) return false;
+            // Let the ascent complete before starting a dispelled wall's descent.
+            terrain.fallStart = Math.Max(Time, terrain.start + TerrainBlendSeconds);
+            return true;
+        }
+
+        private bool CanRaise(HexCoordinate cell)
+        {
+            var absorb = ResolveProfile(Key_HexBoundaryProfilePP.Absorb);
+            if (absorb == null || !absorb.IsValid || absorb.mode != HexSpellEdgeMode.Absorb)
+            { LastError = "The Absorb wall profile is unavailable."; return false; }
+            if (canOccupyTerrain?.Invoke(cell) == false)
+            { LastError = "This cell is occupied, reserved, or needed for an enemy route."; return false; }
+            return true;
+        }
         internal HexBoundaryProfileProperty ResolveProfile(Key_HexBoundaryProfilePP key) => profiles?.Invoke(key);
         public bool CanBegin(HexSpellProperty spell, HexCoordinate origin, int direction, float multiplier = 1)
         {
@@ -44,6 +81,7 @@ namespace NangClicker.HexWave
             if (!HexSpellProperty.Finite(multiplier) || !HexSpellProperty.Finite(spell.strength * multiplier))
             { LastError = "Invalid cast strength."; return false; }
             if (IsBlocked(origin)) { LastError = "The anchor is blocked."; return false; }
+            if (spell.terrainRaise.enabled && !CanRaise(origin)) return false;
             foreach (var e in spell.impulses)
             {
                 if (IsBlocked(origin + e.offset.Rotate(direction)))
@@ -70,8 +108,26 @@ namespace NangClicker.HexWave
         public bool ReleaseCast(HexSpellWave cast)
         {
             if (cast == null || !casts.Contains(cast)) return false;
-            if (!cast.CanCommit()) { cast.Cancel(); return false; }
+            if (!cast.CanCommit() || (cast.TerrainRaise.enabled && !CanRaise(cast.Origin)))
+            {
+                cast.Cancel();
+                return false;
+            }
             cast.Commit();
+            if (cast.TerrainRaise.enabled)
+            {
+                var spec = cast.TerrainRaise;
+                var profile = ResolveProfile(Key_HexBoundaryProfilePP.Absorb);
+                raisedTerrain.Add(cast.Origin, new RaisedTerrain
+                {
+                    height = spec.height,
+                    start = Time,
+                    fallStart = spec.infinite ? double.PositiveInfinity : Time + TerrainBlendSeconds + spec.holdSeconds,
+                    source = new HexBoundarySource(profile.Settings, true, profile.amplification)
+                });
+                TerrainVersion++;
+                WallVersion++;
+            }
             foreach (var wall in cast.Walls)
             {
                 if (!baseMovable(wall.cell)) continue; // Authored geometry always wins.
@@ -99,10 +155,13 @@ namespace NangClicker.HexWave
         public HexBoundarySource GetWallSource(HexCoordinate cell)
         {
             if (!baseMovable(cell)) return sceneBoundary?.Invoke(cell) ?? fixedBoundary;
+            if (raisedTerrain.TryGetValue(cell, out var terrain)) return terrain.source;
             return wallLeases.TryGetValue(cell, out var leases) ? Effective(leases).source : fixedBoundary;
         }
         public float WallRemaining01(HexCoordinate cell)
         {
+            if (raisedTerrain.TryGetValue(cell, out var terrain))
+                return Mathf.Clamp01((float)((terrain.fallStart - Time + TerrainBlendSeconds) / TerrainBlendSeconds));
             if (!wallLeases.TryGetValue(cell, out var leases)) return 1;
             var lease = Effective(leases);
             return Mathf.Clamp01((float)((lease.end - Time) / (lease.end - lease.start)));
@@ -131,6 +190,15 @@ namespace NangClicker.HexWave
                 if (pair.Value.Count == 0) expiredCells.Add(pair.Key);
             }
             foreach (var c in expiredCells) wallLeases.Remove(c);
+            expiredCells.Clear();
+            foreach (var pair in raisedTerrain)
+                if (Time + 1e-8 >= pair.Value.fallStart + TerrainBlendSeconds) expiredCells.Add(pair.Key);
+            foreach (var cell in expiredCells)
+            {
+                raisedTerrain.Remove(cell);
+                TerrainVersion++;
+                WallVersion++;
+            }
             RefreshTopology();
             foreach (var cast in casts)
             {
@@ -162,6 +230,7 @@ namespace NangClicker.HexWave
             {
                 double stop = end;
                 foreach (var pair in wallLeases) foreach (var lease in pair.Value) stop = Math.Min(stop, lease.end);
+                foreach (var terrain in raisedTerrain.Values) stop = Math.Min(stop, terrain.fallStart + TerrainBlendSeconds);
                 foreach (var cast in casts)
                 {
                     stop = Math.Min(stop, cast.NextBoundary());
@@ -185,7 +254,8 @@ namespace NangClicker.HexWave
         public void Reset()
         {
             foreach (var cast in casts) cast.Cancel();
-            casts.Clear(); wallLeases.Clear(); freeSnapshot.Clear(); Time = 0; WallVersion++;
+            if (raisedTerrain.Count > 0) TerrainVersion++;
+            casts.Clear(); wallLeases.Clear(); raisedTerrain.Clear(); freeSnapshot.Clear(); Time = 0; WallVersion++;
         }
     }
 }

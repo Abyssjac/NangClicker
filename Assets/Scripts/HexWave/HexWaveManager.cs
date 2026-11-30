@@ -54,6 +54,35 @@ namespace NangClicker.HexWave
             sleepSteps = sleepSteps, minimumSubsteps = physicsSubsteps
         };
         public event Action<HexWaveManager> TopologyRebuilt;
+        public event Action<HexWaveManager> NavigationChanged;
+        private int observedTerrainVersion;
+        private HexEnemyManager enemies;
+
+        public bool IsRaisedTerrain(HexCoordinate cell) => world != null && world.IsRaisedTerrain(cell);
+        public float GetTerrainHeight(HexCoordinate cell) => world?.TerrainHeight(cell) ?? 0;
+        public bool LowerTerrain(HexCoordinate cell) => world != null && world.LowerTerrain(cell);
+        public bool IsNavigationBlocked(int index) => index < 0 || index >= cells.Length ||
+            IsFixedBoundary(index) || IsRaisedTerrain(cells[index].Coordinate);
+
+        private bool CanRaiseTerrainAt(HexCoordinate cell)
+        {
+            if (cell == HexCoordinate.Origin) return false;
+            var player = PlayerManager.Instance != null ? PlayerManager.Instance.ActivePlayer : null;
+            var motor = player != null ? player.GetComponent<HexPlayerMotor>() : null;
+            if (motor != null && (motor.SpawnCell == cell ||
+                (TryGetCellAtWorld(player.transform.position, out var standing) && standing.Coordinate == cell)))
+                return false;
+
+            if (enemies == null) enemies = GetComponent<HexEnemyManager>();
+            return enemies == null || enemies.CanBlockTerrainCell(cell);
+        }
+
+        private void NotifyTerrainChange()
+        {
+            if (world == null || observedTerrainVersion == world.TerrainVersion) return;
+            observedTerrainVersion = world.TerrainVersion;
+            NavigationChanged?.Invoke(this);
+        }
         private void Awake() => RebuildGrid();
         private void FixedUpdate() => AdvanceSimulation(Time.fixedDeltaTime);
         public HexBoundaryProfileProperty GetBoundaryProfile(Key_HexBoundaryProfilePP key)
@@ -124,7 +153,7 @@ namespace NangClicker.HexWave
             return world.BeginCast(spell, origin, direction, SimulationSettings, multiplier);
         }
         public bool ReleaseSpell(HexSpellWave cast)
-        { bool result = world != null && world.ReleaseCast(cast); RefreshSnapshot(); return result; }
+        { bool result = world != null && world.ReleaseCast(cast); RefreshSnapshot(); NotifyTerrainChange(); return result; }
         public void CancelSpell(HexSpellWave cast) { cast?.Cancel(); RefreshSnapshot(); }
         /// <summary>Automation entry: performs the full charge, then releases. Player input uses BeginSpell/ReleaseSpell.</summary>
         public bool CastSpell(HexSpellProperty spell, HexCoordinate origin, int direction, float multiplier = 1)
@@ -136,7 +165,7 @@ namespace NangClicker.HexWave
         {
             if (!HexSpellProperty.Finite(deltaTime) || deltaTime <= 0 || !initialized && !RebuildGrid()) return;
             Array.Copy(heights, previousHeights, heights.Length);
-            world.Step(deltaTime); RefreshSnapshot();
+            world.Step(deltaTime); RefreshSnapshot(); NotifyTerrainChange();
         }
         private void RefreshSnapshot()
         {
@@ -174,7 +203,8 @@ namespace NangClicker.HexWave
                 if (!Application.isPlaying || !initialized) cells[i].CaptureBaseLocalPosition();
                 cells[i].SetRuntimeBinding(i, boundary); cells[i].ApplyHeight(0);
             }
-            world = new HexWaveWorld(BaseMovable, SceneSource, GetBoundaryProfile);
+            world = new HexWaveWorld(BaseMovable, SceneSource, GetBoundaryProfile, CanRaiseTerrainAt);
+            observedTerrainVersion = world.TerrainVersion;
             initialized = true; topologyVersion++; TopologyRebuilt?.Invoke(this); return true;
         }
         public void ResetSimulation()
@@ -182,6 +212,7 @@ namespace NangClicker.HexWave
             world?.Reset(); sceneSources.Clear();
             Array.Clear(heights, 0, heights.Length); Array.Clear(previousHeights, 0, previousHeights.Length); Array.Clear(velocities, 0, velocities.Length);
             foreach (var cell in cells) if (cell != null) cell.ApplyHeight(0);
+            NotifyTerrainChange();
         }
         public bool TryGetCell(HexCoordinate coordinate, out HexCellView cell)
         {

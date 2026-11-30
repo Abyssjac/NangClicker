@@ -18,8 +18,16 @@ MonoBehaviour:
   description: Three authoritative lifts charge in isolation, hold, then release
     without added impulses.
   icon: {fileID: 21300000, guid: 9a1480824b8630c4cb1e17048e6deed5, type: 3}
+  magicCircleStyle: {fileID: 11400000, guid: 33ee60b867fbf994c95ff47c763aefb4, type: 2}
+  magicCircleLayout:
+    mode: 0
+    cellSource: 0
+    firstAt: 0
+    lastAt: 0.7
+    sizeInTiles: 2.05
+    authored: []
   strength: 1
-  chargeDuration: 0.65
+  chargeDuration: 3
   wallDuration: 2.5
   edgeMode: 0
   edgeDamping: 5

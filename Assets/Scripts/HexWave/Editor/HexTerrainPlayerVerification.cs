@@ -148,9 +148,13 @@ namespace NangClicker.HexWave.Editor
             check(!generic.enabled&&generic.LocalCamera==null,"Generic driver must not own or duplicate the scene camera.");
             bool inputEnabled=spell.enabled,motorEnabled=motor.enabled,mapEnabled=map.enabled;
             int oldSlot=spell.SelectedSlot,oldMode=(int)spell.DirectionMode;
+            var spellSettings = new SerializedObject(spell);
+            var cooldown = spellSettings.FindProperty("defaultCooldownSeconds");
+            float oldCooldown = cooldown.floatValue;
             var lift=ScriptableObject.CreateInstance<HexSpellProperty>();
             try
             {
+                SetFloat(spell,"defaultCooldownSeconds",0);
                 spell.enabled=false;motor.enabled=false;map.enabled=false;map.ResetSimulation();motor.Respawn();
                 var start=motor.transform.position;
                 for(int i=0;i<16;i++)motor.TickMovement(Vector2.right,0.02f);
@@ -194,7 +198,8 @@ namespace NangClicker.HexWave.Editor
                 SetInt(spell,"directionMode",1);check(spell.BeginAt(target),"Auto direction must begin using player and target cells.");
                 int locked=spell.ActiveCast.Direction;spell.RotateDirection();
                 check(spell.ActiveCast.Direction==locked,"R must not alter a charged cast.");
-                for(int i=0;i<100&&spell.ActiveCast.Phase!=HexCastPhase.Ready;i++)map.AdvanceSimulation(0.02f);
+                int chargeSteps = Mathf.CeilToInt(spell.ChargeDuration / 0.02f) + 2;
+                for(int i=0;i<chargeSteps&&!spell.IsReady;i++)map.AdvanceSimulation(0.02f);
                 check(spell.ReleaseCurrent()&&!agent.IsMovementLocked,"Ready release must commit and unlock.");
                 motor.GetComponent<CharacterController>().enabled=false;
                 motor.transform.position+=Vector3.down*50;
@@ -206,6 +211,7 @@ namespace NangClicker.HexWave.Editor
             {
                 spell.CancelCurrent();agent.ReleaseMovementLock(motor);map.ResetSimulation();renderer.RefreshPhysicsPose();motor.Respawn();
                 spell.SelectSlot(oldSlot);SetInt(spell,"directionMode",oldMode);
+                SetFloat(spell,"defaultCooldownSeconds",oldCooldown);
                 map.enabled=mapEnabled;motor.enabled=motorEnabled;spell.enabled=inputEnabled;Object.Destroy(lift);
             }
             return "Terrain/player Play Mode verification passed: "+checks+" assertions (registration, CC movement, existing locks, lift/return carry, direction, commit and respawn).";

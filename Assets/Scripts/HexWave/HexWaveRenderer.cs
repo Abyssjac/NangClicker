@@ -29,7 +29,8 @@ namespace NangClicker.HexWave
             for (int i = 0; i < manager.CellCount; i++)
             {
                 var cell = manager.GetCellView(i); if (cell == null) continue;
-                float h = Mathf.Lerp(manager.GetPreviousHeight(i), manager.GetCurrentHeight(i), interpolation);
+                float h = Mathf.Lerp(manager.GetPreviousHeight(i), manager.GetCurrentHeight(i), interpolation)
+                    + manager.GetTerrainHeight(cell.Coordinate);
                 var before = cell.transform.localPosition; cell.ApplyHeight(h);
                 moved |= before != cell.transform.localPosition;
             }

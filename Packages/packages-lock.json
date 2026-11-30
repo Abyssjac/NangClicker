@@ -1,15 +1,16 @@
 {
   "dependencies": {
     "com.abyss.packages": {
-      "version": "https://github.com/Abyssjac/AbyssToolKitUnity.git#1.0.0",
+      "version": "https://github.com/Abyssjac/AbyssToolKitUnity.git#1.0.1",
       "depth": 0,
       "source": "git",
       "dependencies": {
         "com.unity.ugui": "2.0.0",
         "com.unity.inputsystem": "1.20.1",
-        "com.unity.render-pipelines.universal": "17.6.0"
+        "com.unity.render-pipelines.universal": "17.6.0",
+        "com.unity.modules.audio": "1.0.0"
       },
-      "hash": "3b173bfa19de2378c5d009f12c9cd32363927952"
+      "hash": "7853dca8c2defedb1212c1e4b6986735ca21fcec"
     },
     "com.coplaydev.unity-mcp": {
       "version": "https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main",

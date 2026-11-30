@@ -134,12 +134,13 @@ namespace NangClicker.HexWave.Editor
             scroll = EditorGUILayout.BeginScrollView(scroll);
             var data = new SerializedObject(spell); data.Update();
             metadataOpen = EditorGUILayout.Foldout(metadataOpen, "Identity / presentation", true);
-            if (metadataOpen) foreach (string name in new[] { "enumKey", "stringKey", "displayName", "description", "icon" })
+            if (metadataOpen) foreach (string name in new[] { "enumKey", "stringKey", "displayName", "description", "icon", "magicCircleStyle", "magicCircleLayout" })
                 EditorGUILayout.PropertyField(data.FindProperty(name), true);
             castOpen = EditorGUILayout.Foldout(castOpen, "Casting", true);
             if (castOpen)
             {
                 foreach (string name in new[] { "strength", "chargeDuration", "wallDuration" }) EditorGUILayout.PropertyField(data.FindProperty(name));
+                EditorGUILayout.PropertyField(data.FindProperty("terrainRaise"), true);
                 EditorGUILayout.HelpBox("Game: hold to charge; release when READY. Early release cancels. Preview automatically releases when ready.", MessageType.None);
             }
             boundaryOpen = EditorGUILayout.Foldout(boundaryOpen, "Region perimeter", true);
@@ -500,6 +501,7 @@ namespace NangClicker.HexWave.Editor
             if (spell != null) foreach (var hit in spell.impulses)
                 if (hit.mode == HexSpellEventMode.LiftAndRelease)
                     bounds.Encapsulate(hit.offset.Rotate(direction).ToLocalPosition(1, spell.LiftHeight(hit, 1) + 1));
+            if (spell != null && spell.terrainRaise.enabled) bounds.Encapsulate(Vector3.up * (spell.terrainRaise.height + 1));
             if (spell != null) foreach (var wall in spell.walls) bounds.Encapsulate(wall.offset.Rotate(direction).ToLocalPosition(1));
             return bounds;
         }
@@ -548,8 +550,8 @@ namespace NangClicker.HexWave.Editor
             int min = -gridSize / 2;
             for (int a = min; a < min + gridSize; a++) for (int b = min; b < min + gridSize; b++)
             {
-                var cell = HexCoordinate.FromAxial(a, b); float h = Height(cell); var offset = cell.Rotate(-direction);
-                bool hit = spell.impulses.Exists(x => x.offset == offset);
+                var cell = HexCoordinate.FromAxial(a, b); float h = Height(cell) + (world?.TerrainHeight(cell) ?? 0); var offset = cell.Rotate(-direction);
+                bool hit = (spell.terrainRaise.enabled && offset == HexCoordinate.Origin) || spell.impulses.Exists(x => x.offset == offset);
                 Color color = !Movable(cell) ? new Color(0.36f, 0.4f, 0.46f) : hit ? new Color(1, 0.3f, 0.1f) :
                     spell.region.Contains(offset) ? Color.Lerp(new Color(0.12f, 0.65f, 0.95f), new Color(0.3f, 0.9f, 1), Mathf.Clamp01(Mathf.Abs(h))) : new Color(0.58f, 0.66f, 0.72f);
                 if (world != null && world.Control(cell) != HexMotionControl.Free) color = new Color(0.9f, 0.45f, 1);
@@ -562,7 +564,7 @@ namespace NangClicker.HexWave.Editor
                     var profile = HexSpellSceneSetup.ResolveProfile(spell.walls[wallIndex].response);
                     color = Color.Lerp(color, HexWallVisual.ColorFor(profile != null ? profile.mode : HexSpellEdgeMode.Fixed), 0.35f);
                 }
-                if (cell == HexCoordinate.Origin && Movable(cell)) color = Color.white;
+                if (cell == HexCoordinate.Origin && Movable(cell) && !activeWall) color = Color.white;
                 block.SetColor("_BaseColor", color);
                 preview.DrawMesh(mesh, Matrix4x4.TRS(cell.ToLocalPosition(1, h), Quaternion.identity, Vector3.one), material, 0, block);
             }

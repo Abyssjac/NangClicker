@@ -22820,6 +22820,8 @@ GameObject:
   - component: {fileID: 1057721100}
   - component: {fileID: 1057721099}
   - component: {fileID: 1057721102}
+  - component: {fileID: 1057721104}
+  - component: {fileID: 1057721103}
   m_Layer: 0
   m_Name: Hex Wave Test
   m_TagString: Untagged
@@ -22988,6 +22990,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexSpellTestUI
   manager: {fileID: 0}
+  slotOffset: {x: 42, y: 44}
 --- !u!114 &1057721100
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -23003,7 +23006,11 @@ MonoBehaviour:
   waveManager: {fileID: 1057721095}
   inputCamera: {fileID: 1952759176}
   preview: {fileID: 1057721101}
-  slots: 01000000030000000600000004000000
+  showRangePreview: 0
+  chantVisuals: {fileID: 1057721103}
+  defaultCooldownSeconds: 3
+  slotCooldownOverrides: []
+  slots: 010000000300000006000000040000000b000000
   selectedSlot: 0
   directionMode: 1
   terrainQueryMask:
@@ -23038,6 +23045,45 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e37f104104c8df64ab08742505d4f148, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexWallVisual
+--- !u!114 &1057721103
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1057721092}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: addc56768bd7e294e93aa66829a436a8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.ChantVisualController
+  idlePortrait: {fileID: 21300000, guid: 49967de20cc511b449e9ab6f7d792ed0, type: 3}
+  chantPortrait: {fileID: 21300000, guid: 1b8030d9d4f493e4e976592c8b8c4528, type: 3}
+  portraitOffset: {x: 24, y: 153}
+  portraitSize: {x: 385, y: 590}
+  lineOffset: {x: 0, y: 50}
+  footCircleStyle: {fileID: 11400000, guid: 79ccb57e1d5c3764eb76be678392100c, type: 2}
+  audioManager: {fileID: 1057721104}
+  chantCue: {fileID: 11400000, guid: 5987a2a40a7554f43aef7c6f58336cad, type: 2}
+  chantFont: {fileID: 0}
+  phrases:
+  - By stone and root, rise.
+  - Earth below, awaken.
+  - Let these words become a wave.
+  - By the quiet earth, gather.
+--- !u!114 &1057721104
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1057721092}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ea7b13f9e8a91d4ca04425b38282a3a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Abyss.General.Runtime::Abyss.Audio.AudioManager
+  config: {fileID: 0}
 --- !u!1001 &1074210924
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -25944,6 +25990,55 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 7974668330201223666, guid: 557153e34eed42a44bca7b792f82a025, type: 3}
   m_PrefabInstance: {fileID: 1214130913}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1215229905
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1215229907}
+  - component: {fileID: 1215229906}
+  m_Layer: 0
+  m_Name: Magic Circle Bloom
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1215229906
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1215229905}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
+  m_IsGlobal: 1
+  priority: 10
+  blendDistance: 0
+  weight: 1
+  sharedProfile: {fileID: 11400000, guid: 8523666b2f1fccb41b68000834786504, type: 2}
+--- !u!4 &1215229907
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1215229905}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1217771330
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -34745,25 +34840,25 @@ PrefabInstance:
         WASD
         - Move wizard
 
-        1 / 2 / 3 - Select spell
+        1-5 - Select spell
 
-        Hold Left Mouse
-        on a hex - Charge
+        Hold Left Mouse on a hex
+        - Charge
 
         Release when READY - Cast
 
-        Release early
-        / RMB / Esc - Cancel
+        Release early / RMB
+        / Esc - Cancel
 
         Charging locks movement
 
-        Auto Aim -
-        Player hex toward target hex
+        Auto Aim - Player
+        hex toward target hex
 
         R - Rotate in Manual mode
 
-        Wheel
-        - Camera zoom
+        Wheel -
+        Camera zoom
 
         Camera follows player horizontally
 
@@ -40999,7 +41094,7 @@ MonoBehaviour:
     m_Bits: 1
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 0
+  m_RenderPostProcessing: 1
   m_Antialiasing: 0
   m_AntialiasingQuality: 2
   m_StopNaN: 0
@@ -45859,3 +45954,4 @@ SceneRoots:
   - {fileID: 2008807714}
   - {fileID: 1057721096}
   - {fileID: 303081938}
+  - {fileID: 1215229907}

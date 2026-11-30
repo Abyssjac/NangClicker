@@ -163,3 +163,15 @@ Created with the built-in imagegen tool in transparent-background mode; copied i
 Prompt:
 
 > Use case: stylized-concept. Asset type: single Unity 2D character sprite. Generate one full-body cute cartoon wizard, standing upright on a horizontal ground, neutral idle pose, facing slightly to the viewer's right so left-right flipping reads clearly. Oversized pointed blue-violet hat, simple teal-blue robe, small belt, readable boots and friendly face; compact chibi proportions, clean low-detail painted shapes and restrained dark outlines, suitable at one hex tile wide in a low-poly fantasy strategy game. Orthographic front-three-quarter character view, NOT an overhead view. Entire hat, hands, and boots visible, feet on the same baseline, centered character with generous transparent margin. Single isolated character, genuinely transparent background. No ground plane, no floor shadow, no scenery, no text, no border, no multiple views, no sprite sheet, no motion blur.
+
+## Chant HUD and Raise Terrain
+
+`SpellManager` owns cooldown per equipped slot. The default is 3 seconds. An entry in `Slot Cooldown Overrides` can replace the default for that slot. Leave an entry negative to inherit the default. A cast that reached charging starts cooldown on success, rejection at release, or cancellation. `Show Range Preview` restores the debug grid overlay.
+
+`ChantVisualController` owns the configurable portrait, bottom-center English phrases, foot-circle style, and chant cue. All four follow the canonical cast state. The shared cue chooses between the generated `Chant_Earth.wav` and `Chant_Chime.wav` loops. The AudioPackage stops that voice when chanting ends.
+
+`Raise Terrain` is equipped in slot 5 in both sample scenes. Its asset starts at 1.5 units and holds full height for 8 seconds after a 0.24-second ascent. It blocks waves and navigation from release through descent. `Infinite` waits for `HexWaveManager.LowerTerrain(cell)` or a simulation reset.
+
+`Assets/_Visuals/PlaceHolders/Chant/WizardChant.png` was made with the built-in imagegen tool using the project's `charfront.png` as the edit reference.
+
+> Edit the supplied original game character sprite into the matched chanting state for a Unity battle HUD. Preserve the same blond green-clad chibi elf wizard, green floppy pointed hat with gold band and white feather, gold-trimmed green short mantle, sage tunic, brown boots, and wooden crooked staff with small green gem. Match the original Japanese indie game illustration: clean soft dark outlines, simple flat painted shapes. Keep the full character at a similar scale and center in the exact same tall portrait composition, preserving hat/foot alignment and transparent margins so it can swap with the original sprite. Change the expression to eyes gently closed with lips slightly open like reciting and raise the free hand near the chest with a poised casting gesture. Hold the staff in the other hand. Very restrained warm light at the green gemstone only. Fully transparent background, no backdrop, text, borders, UI, runes, scenery, shadow or extra figures.

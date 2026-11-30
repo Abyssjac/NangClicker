@@ -57,6 +57,7 @@ namespace NangClicker.HexWave
         private const float RecoveryDuration = 0.16f;
         internal bool AutoRelease { get; }
         internal float WallDuration { get; }
+        internal HexTerrainRaiseSettings TerrainRaise { get; }
         public HexCastPhase Phase { get; private set; } = HexCastPhase.Charging;
         public float ChargeDuration { get; }
         public float ChargeProgress => Mathf.Clamp01(chargeElapsed / ChargeDuration);
@@ -73,6 +74,7 @@ namespace NangClicker.HexWave
             float multiplier, HexWaveSettings settings, bool autoRelease)
         {
             this.world = world; this.settings = settings; Origin = origin; Direction = (direction % 6 + 6) % 6;
+            TerrainRaise = spell.terrainRaise;
             ChargeDuration = spell.chargeDuration; WallDuration = spell.wallDuration; AutoRelease = autoRelease;
             defaultBoundary = new HexBoundarySource(spell.Boundary, false);
             foreach (var offset in spell.region)
@@ -99,6 +101,13 @@ namespace NangClicker.HexWave
         }
 
         public HexCoordinate GetCoordinate(int i) => cells[i];
+        internal void CollectImpactCells(HashSet<HexCoordinate> result)
+        {
+            if (TerrainRaise.enabled) result.Add(Origin);
+            foreach (var hit in events)
+                result.Add(cells[hit.index]);
+        }
+
         public float GetHeight(int i)
         {
             float h = 0; foreach (var f in fields) h += f.height[i];

@@ -155,7 +155,10 @@ namespace NangClicker.HexWave
                 waveManager = GetComponent<HexWaveManager>();
 
             if (waveManager != null)
-                waveManager.TopologyRebuilt += OnTopologyRebuilt;
+                {
+                    waveManager.TopologyRebuilt += OnTopologyRebuilt;
+                    waveManager.NavigationChanged += OnTopologyRebuilt;
+                }
         }
 
         private void Start()
@@ -170,7 +173,10 @@ namespace NangClicker.HexWave
         private void OnDisable()
         {
             if (waveManager != null)
-                waveManager.TopologyRebuilt -= OnTopologyRebuilt;
+                {
+                    waveManager.TopologyRebuilt -= OnTopologyRebuilt;
+                    waveManager.NavigationChanged -= OnTopologyRebuilt;
+                }
         }
 
         private void OnValidate()
@@ -234,12 +240,18 @@ namespace NangClicker.HexWave
         public void Configure(HexWaveManager targetWaveManager)
         {
             if (waveManager != null)
-                waveManager.TopologyRebuilt -= OnTopologyRebuilt;
+                {
+                    waveManager.TopologyRebuilt -= OnTopologyRebuilt;
+                    waveManager.NavigationChanged -= OnTopologyRebuilt;
+                }
 
             waveManager = targetWaveManager;
 
             if (isActiveAndEnabled && waveManager != null)
-                waveManager.TopologyRebuilt += OnTopologyRebuilt;
+                {
+                    waveManager.TopologyRebuilt += OnTopologyRebuilt;
+                    waveManager.NavigationChanged += OnTopologyRebuilt;
+                }
         }
 
         public bool RebuildDistanceField()
@@ -270,7 +282,7 @@ namespace NangClicker.HexWave
                     return false;
                 }
 
-                if (waveManager.IsFixedBoundary(originIndex))
+                if (waveManager.IsNavigationBlocked(originIndex))
                 {
                     Debug.LogError(
                         $"[{nameof(HexEnemyManager)}] The goal cell {HexCoordinate.Origin} is a wall and cannot be reached.",
@@ -278,35 +290,11 @@ namespace NangClicker.HexWave
                     return false;
                 }
 
-                Queue<HexCoordinate> queue = new Queue<HexCoordinate>();
-                distanceField.Add(HexCoordinate.Origin, 0);
-                queue.Enqueue(HexCoordinate.Origin);
-
-                while (queue.Count > 0)
-                {
-                    HexCoordinate current = queue.Dequeue();
-                    int neighborDistance = distanceField[current] + 1;
-
-                    for (int direction = 0; direction < 6; direction++)
-                    {
-                        HexCoordinate neighbor = current.GetNeighbor(direction);
-                        if (distanceField.ContainsKey(neighbor))
-                            continue;
-
-                        if (!waveManager.TryGetCellIndex(neighbor, out int neighborIndex) ||
-                            waveManager.IsFixedBoundary(neighborIndex))
-                        {
-                            continue;
-                        }
-
-                        distanceField.Add(neighbor, neighborDistance);
-                        queue.Enqueue(neighbor);
-                    }
-                }
+                FillDistanceField(distanceField, null);
 
                 for (int i = 0; i < waveManager.CellCount; i++)
                 {
-                    if (waveManager.IsFixedBoundary(i))
+                    if (waveManager.IsNavigationBlocked(i))
                         continue;
 
                     HexCellView cell = waveManager.GetCellView(i);
@@ -328,6 +316,41 @@ namespace NangClicker.HexWave
             finally
             {
                 rebuildingNavigation = false;
+            }
+        }
+
+        public bool CanBlockTerrainCell(HexCoordinate cell)
+        {
+            if (stacksByCell.ContainsKey(cell)) return false;
+            if (!isActiveAndEnabled) return true;
+            if (!EnsureWaveManager()) return false;
+            var alternate = new Dictionary<HexCoordinate, int>();
+            FillDistanceField(alternate, cell);
+            foreach (var occupied in stacksByCell.Keys)
+                if (!alternate.ContainsKey(occupied)) return false;
+            foreach (int distance in alternate.Values)
+                if (distance >= minSpawnDistance && distance <= maxSpawnDistance) return true;
+            return false;
+        }
+
+        private void FillDistanceField(Dictionary<HexCoordinate, int> field, HexCoordinate? excluded)
+        {
+            var queue = new Queue<HexCoordinate>();
+            field.Add(HexCoordinate.Origin, 0);
+            queue.Enqueue(HexCoordinate.Origin);
+            while (queue.Count > 0)
+            {
+                var current = queue.Dequeue();
+                int distance = field[current] + 1;
+                for (int direction = 0; direction < 6; direction++)
+                {
+                    var next = current.GetNeighbor(direction);
+                    if (next == excluded || field.ContainsKey(next) ||
+                        !waveManager.TryGetCellIndex(next, out int index) || waveManager.IsNavigationBlocked(index))
+                        continue;
+                    field.Add(next, distance);
+                    queue.Enqueue(next);
+                }
             }
         }
 
@@ -693,7 +716,7 @@ namespace NangClicker.HexWave
             {
                 if (!distanceField.ContainsKey(pair.Key) ||
                     !waveManager.TryGetCellIndex(pair.Key, out int cellIndex) ||
-                    waveManager.IsFixedBoundary(cellIndex))
+                    waveManager.IsNavigationBlocked(cellIndex))
                 {
                     coordinateBuffer.Add(pair.Key);
                 }

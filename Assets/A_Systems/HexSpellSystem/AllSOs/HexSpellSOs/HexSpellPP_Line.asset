@@ -17,12 +17,20 @@ MonoBehaviour:
   displayName: Line Strike
   description: Four direct impulses; anchor is the leftmost red hex.
   icon: {fileID: 21300000, guid: e6aa24423a9c62941a6a2903b6acb758, type: 3}
+  magicCircleStyle: {fileID: 11400000, guid: 4657b37f0f6517143b57b0286abacd86, type: 2}
+  magicCircleLayout:
+    mode: 1
+    cellSource: 0
+    firstAt: 0.08
+    lastAt: 0.7
+    sizeInTiles: 1
+    authored: []
   strength: 1
+  chargeDuration: 5
+  wallDuration: 2.5
   edgeMode: 0
   edgeDamping: 5
   absorptionWidth: 2
-  chargeDuration: 0.6
-  wallDuration: 2.5
   region:
   - a: -1
     b: 0

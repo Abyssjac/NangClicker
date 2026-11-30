@@ -7,7 +7,7 @@ using UnityEngine.Serialization;
 namespace NangClicker.HexWave
 {
     public enum Key_HexSpellPP { None = 0, Line = 1, Triangle = 2, ChargedTriangle = 3, StairHammer = 4,
-            Spell_HighStrike = 10,
+            Spell_HighStrike = 10, RaiseTerrain = 11,
         Convergence = 5, ResonanceCage = 6, RingEcho = 7, SinkRebound = 8, Aftershock = 9 }
     public enum HexSpellEdgeMode { Absorb = 0, Free = 1, Fixed = 2, Amplify = 3 }
     public enum HexSpellEventMode { Impulse = 0, LiftAndRelease = 1 }
@@ -31,12 +31,28 @@ namespace NangClicker.HexWave
         public Key_HexBoundaryProfilePP response;
     }
 
+    [Serializable]
+    public struct HexTerrainRaiseSettings
+    {
+        public bool enabled;
+        [Min(0.01f)] public float height;
+        [Min(0.01f)] public float holdSeconds;
+        public bool infinite;
+
+        public bool IsValid => !enabled || (HexSpellProperty.Finite(height) && height > 0 &&
+            (infinite || (HexSpellProperty.Finite(holdSeconds) && holdSeconds > 0)));
+    }
+
     [CreateAssetMenu(fileName = "HexSpellPP_", menuName = "AllProperties/HexSpellProperty")]
     public sealed class HexSpellProperty : EnumStringKeyedProperty<Key_HexSpellPP>
     {
         public string displayName = "New Spell";
         [TextArea] public string description;
         public Sprite icon;
+        [Header("Magic Circle Visuals")]
+        public MagicCircleStyle magicCircleStyle;
+        public MagicCircleLayout magicCircleLayout = new MagicCircleLayout();
+        [Header("Wave Settings")]
         [Tooltip("Multiplies signed event impulses and target heights.")] public float strength = 1;
         [Min(0.01f)] public float chargeDuration = 0.6f;
         [Tooltip("Starts on mouse release, not mouse down. Walls affect every wave.")]
@@ -45,6 +61,8 @@ namespace NangClicker.HexWave
         public HexSpellEdgeMode edgeMode = HexSpellEdgeMode.Absorb;
         [Min(0)] public float edgeDamping = 5;
         [Min(1)] public int absorptionWidth = 2;
+        [Header("Raise Terrain")]
+        public HexTerrainRaiseSettings terrainRaise;
         public List<HexCoordinate> region = new List<HexCoordinate>();
         public List<HexSpellImpulse> impulses = new List<HexSpellImpulse>();
         public List<HexSpellWall> walls = new List<HexSpellWall>();
@@ -60,7 +78,8 @@ namespace NangClicker.HexWave
                 !Finite(wallDuration) || wallDuration <= 0 || !Boundary.IsValid || edgeMode == HexSpellEdgeMode.Amplify)
                 error = "Invalid cast/boundary settings. Use wall cells for Amplify.";
             else if (region == null || region.Count == 0) error = "Paint an allowed region.";
-            else if (impulses == null || impulses.Count == 0) error = "Add at least one event.";
+            else if (!terrainRaise.IsValid) error = "The terrain raise needs a positive height and hold duration.";
+            else if (impulses == null || (!terrainRaise.enabled && impulses.Count == 0)) error = "Add at least one event.";
             if (error != null) return false;
             var mask = new HashSet<HexCoordinate>();
             foreach (var c in region) if (!c.IsValid || !mask.Add(c))
