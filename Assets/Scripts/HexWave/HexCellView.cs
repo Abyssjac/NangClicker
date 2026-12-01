@@ -9,6 +9,7 @@ namespace NangClicker.HexWave
         [SerializeField] private Renderer targetRenderer;
         [Tooltip("An authored map wall. Separate from automatic outer boundaries and spell masks.")]
         [SerializeField] private bool isWall;
+        [SerializeField] private bool buildableFloor;
         [SerializeField] private bool useWallResponse;
         [SerializeField] private HexBoundarySettings wallResponse = HexBoundarySettings.Fixed;
         [Header("Terrain authoring")]
@@ -33,7 +34,9 @@ namespace NangClicker.HexWave
         public Vector3 BaseLocalPosition => baseLocalPosition;
         public bool IsFixedBoundary => fixedBoundary;
         public bool IsWall => isWall;
-        public void SetWall(bool value) { isWall = value; }
+        public bool IsBuildableFloor => buildableFloor && !isWall;
+        public void SetWall(bool value) { isWall = value; if (value) buildableFloor = false; }
+        public void SetBuildableFloor(bool value) { buildableFloor = value && !isWall; }
         public void SetSurface(Key_HexTerrainSurfacePP key, Material material)
         {
             surface = key;

@@ -24,10 +24,11 @@ namespace NangClicker.HexWave.Editor
             int checks=0;
             Action<bool,string> check=(ok,why)=>{if(!ok)throw new InvalidOperationException(why);checks++;};
             var db=AssetDatabase.LoadAssetAtPath<HexTerrainSurfaceDatabase>(HexTerrainAuthoring.DatabasePath);
-            check(db!=null&&db.Entries.Count==5,"Five terrain profiles must exist.");
-            for(int i=1;i<=5;i++)
+            check(db!=null,"The terrain profile database must exist.");
+            foreach(Key_HexTerrainSurfacePP key in Enum.GetValues(typeof(Key_HexTerrainSurfacePP)))
             {
-                var profile=db.GetByEnum((Key_HexTerrainSurfacePP)i);
+                if(key==Key_HexTerrainSurfacePP.None)continue;
+                var profile=db.GetByEnum(key);
                 check(profile!=null&&profile.material!=null,"Each profile must resolve a material.");
                 check(profile.material.shader.name=="NangClicker/Hex Terrain"&&profile.material.shader.isSupported,"Terrain shader must be supported.");
             }

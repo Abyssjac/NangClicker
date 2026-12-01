@@ -26,7 +26,8 @@ MonoBehaviour:
     sizeInTiles: 1
     authored: []
   strength: 1
-  chargeDuration: 1.2
+  chantCue: {fileID: 0}
+  chargeDuration: 4
   wallDuration: 2.5
   edgeMode: 0
   edgeDamping: 5

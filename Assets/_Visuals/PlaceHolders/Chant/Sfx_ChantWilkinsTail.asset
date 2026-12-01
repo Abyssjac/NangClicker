@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: db05b0e6e592bbf4d91402f5f24e929c, type: 3}
+  m_Name: Sfx_ChantWilkinsTail
+  m_EditorClassIdentifier: Abyss.General.Runtime::Abyss.Audio.SfxCue
+  enumKey: 0
+  stringKey: 
+  clips:
+  - {fileID: 8300000, guid: e893629400a83f747b7a79fc7a32a8b2, type: 3}
+  bus: 2
+  volume: 0.8
+  pitchRange: {x: 1, y: 1}
+  loop: 0
+  spatialBlend: 0
+  minDistance: 1
+  maxDistance: 20
+  priority: 0
+  cooldown: 0.035
+  maxConcurrent: 4

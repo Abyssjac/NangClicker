@@ -13,6 +13,7 @@ namespace NangClicker.HexWave
         [SerializeField] private Transform cellsRoot;
         [SerializeField] private HexCellView cellPrefab;
         [Min(0.001f), SerializeField] private float spacing = 1.1f;
+        [SerializeField] private bool explicitTerrainRoles;
         [Header("Mass-Spring-Damper")]
         [Min(0.0001f), SerializeField] private float mass = 1;
         [Min(0), SerializeField] private float kOrigin = 20;
@@ -64,9 +65,12 @@ namespace NangClicker.HexWave
         public bool IsNavigationBlocked(int index) => index < 0 || index >= cells.Length ||
             IsFixedBoundary(index) || IsRaisedTerrain(cells[index].Coordinate);
 
-        private bool CanRaiseTerrainAt(HexCoordinate cell)
+        public bool UsesExplicitTerrainRoles => explicitTerrainRoles;
+        public int NavigationVersion => world?.TerrainVersion ?? 0;
+        public bool CanRaiseTerrainAt(HexCoordinate cell)
         {
-            if (cell == HexCoordinate.Origin) return false;
+            if (cell == HexCoordinate.Origin || !TryGetCell(cell, out var tile) || !IsMovable(cell) ||
+                explicitTerrainRoles && !tile.IsBuildableFloor) return false;
             var player = PlayerManager.Instance != null ? PlayerManager.Instance.ActivePlayer : null;
             var motor = player != null ? player.GetComponent<HexPlayerMotor>() : null;
             if (motor != null && (motor.SpawnCell == cell ||
@@ -156,11 +160,31 @@ namespace NangClicker.HexWave
         { bool result = world != null && world.ReleaseCast(cast); RefreshSnapshot(); NotifyTerrainChange(); return result; }
         public void CancelSpell(HexSpellWave cast) { cast?.Cancel(); RefreshSnapshot(); }
         /// <summary>Automation entry: performs the full charge, then releases. Player input uses BeginSpell/ReleaseSpell.</summary>
-        public bool CastSpell(HexSpellProperty spell, HexCoordinate origin, int direction, float multiplier = 1)
+        public bool CastSpell(HexSpellProperty spell, HexCoordinate origin, int direction, float multiplier = 1) =>
+            BeginAutomaticSpell(spell, origin, direction, multiplier) != null;
+
+        public HexSpellWave BeginAutomaticSpell(HexSpellProperty spell, HexCoordinate origin, int direction, float multiplier = 1)
         {
-            if (!initialized && !RebuildGrid()) return false;
-            return world.BeginCast(spell, origin, direction, SimulationSettings, multiplier, true) != null;
+            if (!initialized && !RebuildGrid()) return null;
+            return world.BeginCast(spell, origin, direction, SimulationSettings, multiplier, true);
         }
+        public bool PlaceStructure(HexCoordinate cell, HexBuildableProperty structure, int direction)
+        {
+            if (world == null || !CanRaiseTerrainAt(cell) || !world.PlaceStructure(cell, structure, direction)) return false;
+            RefreshSnapshot();
+            NotifyTerrainChange();
+            return true;
+        }
+
+        public Vector3 GetSimulationSurface(HexCoordinate coordinate)
+        {
+            if (!TryGetCellIndex(coordinate, out int index)) return CellsRoot.TransformPoint(coordinate.ToLocalPosition(spacing));
+            var tile = cells[index];
+            var local = tile.BaseLocalPosition + Vector3.up *
+                (HexColumnMeshBuilder.TopDatum + GetCurrentHeight(index) + GetTerrainHeight(coordinate));
+            return tile.transform.parent.TransformPoint(local);
+        }
+
         public void AdvanceSimulation(float deltaTime)
         {
             if (!HexSpellProperty.Finite(deltaTime) || deltaTime <= 0 || !initialized && !RebuildGrid()) return;
@@ -198,7 +222,9 @@ namespace NangClicker.HexWave
             for (int i = 0; i < cells.Length; i++)
             {
                 bool boundary = cells[i].IsWall;
-                for (int d = 0; d < 6; d++) if (!coordinateToIndex.ContainsKey(cells[i].Coordinate.GetNeighbor(d))) boundary = true;
+                if (!explicitTerrainRoles)
+                    for (int d = 0; d < 6; d++)
+                        if (!coordinateToIndex.ContainsKey(cells[i].Coordinate.GetNeighbor(d))) boundary = true;
                 fixedBoundary[i] = boundary;
                 if (!Application.isPlaying || !initialized) cells[i].CaptureBaseLocalPosition();
                 cells[i].SetRuntimeBinding(i, boundary); cells[i].ApplyHeight(0);
@@ -222,6 +248,8 @@ namespace NangClicker.HexWave
         public bool TryGetCellIndex(HexCoordinate coordinate, out int index) => coordinateToIndex.TryGetValue(coordinate, out index);
         public HexCellView GetCellView(int index) => index >= 0 && index < cells.Length ? cells[index] : null;
         public float GetCurrentHeight(int index) => index >= 0 && index < heights.Length ? heights[index] : 0;
+        public float GetDamageHeight(int index) => index >= 0 && index < cells.Length
+            ? world?.DamageHeight(cells[index].Coordinate) ?? 0 : 0;
         public float GetPreviousHeight(int index) => index >= 0 && index < previousHeights.Length ? previousHeights[index] : 0;
         public float GetVelocity(int index) => index >= 0 && index < velocities.Length ? velocities[index] : 0;
         // Navigation retains authored map topology; temporary spell walls only affect wave simulation.

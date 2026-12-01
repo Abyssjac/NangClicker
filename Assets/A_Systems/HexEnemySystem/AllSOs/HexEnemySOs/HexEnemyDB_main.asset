@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9ade6afe83259f499d098d17c8226c8, type: 3}
+  m_Name: HexEnemyDB_main
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexEnemyDatabase
+  entries:
+  - {fileID: 11400000, guid: 4fe74ae6b4cdb0c498d30c9b8aea50d3, type: 2}
+  - {fileID: 11400000, guid: 41675be5affdc6c45b2b7e414c570705, type: 2}
+  - {fileID: 11400000, guid: 879ba7d7e64785b45b6412bfa40fce5d, type: 2}
+  scanFolder: A_Systems/HexEnemySystem/AllSOs/HexEnemySOs

@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 375305782f002d54f8a742ebdd061ea0, type: 3}
+  m_Name: HexBuildableDB_main
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexBuildableDatabase
+  entries:
+  - {fileID: 11400000, guid: 4ab26786d5b8e91468070c8366304eb3, type: 2}
+  - {fileID: 11400000, guid: 36e3d79a5c5e6ee46affb56526e0f27e, type: 2}
+  - {fileID: 11400000, guid: c93523aa37a335742ba9a208ad2ba753, type: 2}
+  scanFolder: A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs

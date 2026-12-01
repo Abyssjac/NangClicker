@@ -22822,6 +22822,7 @@ GameObject:
   - component: {fileID: 1057721102}
   - component: {fileID: 1057721104}
   - component: {fileID: 1057721103}
+  - component: {fileID: 1057721105}
   m_Layer: 0
   m_Name: Hex Wave Test
   m_TagString: Untagged
@@ -22891,6 +22892,7 @@ MonoBehaviour:
   cellsRoot: {fileID: 1098560435}
   cellPrefab: {fileID: 5953970869746765077, guid: 557153e34eed42a44bca7b792f82a025, type: 3}
   spacing: 1.1
+  explicitTerrainRoles: 0
   mass: 1
   kOrigin: 20
   cOrigin: 0.7
@@ -22965,6 +22967,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2e387a918b279604d83a8c321bbc3929, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexEnemyManager
+  usePortalWaves: 0
+  portals: []
+  waveOrder:
+  waveBreak: 6
+  firstWaveDelay: 8
+  waveLabel: {fileID: 0}
   waveManager: {fileID: 1057721095}
   enemyMaxHealth: 15
   enemyStepSeconds: 3
@@ -23006,11 +23014,15 @@ MonoBehaviour:
   waveManager: {fileID: 1057721095}
   inputCamera: {fileID: 1952759176}
   preview: {fileID: 1057721101}
-  showRangePreview: 0
+  showRangePreview: 1
+  maxCastDistance: 4
   chantVisuals: {fileID: 1057721103}
   defaultCooldownSeconds: 3
-  slotCooldownOverrides: []
-  slots: 010000000300000006000000040000000b000000
+  slotCooldownOverrides:
+  - 1
+  - 5
+  - 5
+  slots: 0d0000000e0000000f000000
   selectedSlot: 0
   directionMode: 1
   terrainQueryMask:
@@ -23031,8 +23043,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexSpellPreviewRenderer
   overlayMaterial: {fileID: 2100000, guid: 68b1fc5d483e692439f535597d0938b5, type: 2}
-  sphereFieldMaterial: {fileID: 2100000, guid: 201d4c0138d1d564cb0bc8ce83ff9ae3, type: 2}
-  showEventLabels: 1
+  validRangeMaterial: {fileID: 2100000, guid: 90450a8c40bed1143ab30c2d2175b21c, type: 2}
+  invalidRangeMaterial: {fileID: 2100000, guid: 2d0b469d5c173ae48bab5074ef9aad3e, type: 2}
 --- !u!114 &1057721102
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -23045,6 +23057,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e37f104104c8df64ab08742505d4f148, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexWallVisual
+  showPermanentWalls: 1
 --- !u!114 &1057721103
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -23065,6 +23078,10 @@ MonoBehaviour:
   footCircleStyle: {fileID: 11400000, guid: 79ccb57e1d5c3764eb76be678392100c, type: 2}
   audioManager: {fileID: 1057721104}
   chantCue: {fileID: 11400000, guid: 5987a2a40a7554f43aef7c6f58336cad, type: 2}
+  shortChantCue: {fileID: 0}
+  readyCue: {fileID: 0}
+  releaseCue: {fileID: 0}
+  shortChantMaximum: 5.4
   chantFont: {fileID: 0}
   phrases:
   - By stone and root, rise.
@@ -23084,6 +23101,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Abyss.General.Runtime::Abyss.Audio.AudioManager
   config: {fileID: 0}
+--- !u!114 &1057721105
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1057721092}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 151ab6492fde35a4e93302a1b20e76af, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexSpellReleaseVisual
+  releasePrefab: {fileID: 7590477029838300783, guid: bdf416a8c3cedb44691d67246f8b2725, type: 3}
 --- !u!1001 &1074210924
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -34825,6 +34855,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1057721096}
     m_Modifications:
+    - target: {fileID: 262231044807831483, guid: 045d94b652ac71d4f9814ed5218eab0d, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 387651210900453539, guid: 045d94b652ac71d4f9814ed5218eab0d, type: 3}
       propertyPath: m_text
       value: 'OBJECTIVE
@@ -34979,6 +35013,10 @@ PrefabInstance:
       propertyPath: enemyManager
       value: 
       objectReference: {fileID: 1057721098}
+    - target: {fileID: 6787572952674439083, guid: 045d94b652ac71d4f9814ed5218eab0d, type: 3}
+      propertyPath: showGuideOnStart
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7473221125982476117, guid: 045d94b652ac71d4f9814ed5218eab0d, type: 3}
       propertyPath: m_Name
       value: HexGameUI

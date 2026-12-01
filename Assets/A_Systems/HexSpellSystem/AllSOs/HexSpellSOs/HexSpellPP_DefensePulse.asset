@@ -1,0 +1,110 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd397d0902459e64e89e0b5030783a81, type: 3}
+  m_Name: HexSpellPP_DefensePulse
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexSpellProperty
+  enumKey: 12
+  stringKey: 
+  displayName: Ward Pulse
+  description: A periodic terrain pulse cast forward from a Spell Tower.
+  icon: {fileID: 21300000, guid: e93fcd6b6109bd8419a9b8e1293cb4d8, type: 3}
+  magicCircleStyle: {fileID: 0}
+  magicCircleLayout:
+    mode: 0
+    cellSource: 0
+    firstAt: 0
+    lastAt: 0.7
+    sizeInTiles: 1
+    authored: []
+  strength: 1
+  chantCue: {fileID: 0}
+  chargeDuration: 4
+  wallDuration: 2.5
+  edgeMode: 0
+  edgeDamping: 3
+  absorptionWidth: 1
+  terrainRaise:
+    enabled: 0
+    height: 0
+    holdSeconds: 0
+    infinite: 0
+  region:
+  - a: -1
+    b: 0
+    c: 1
+  - a: -1
+    b: 1
+    c: 0
+  - a: -1
+    b: 2
+    c: -1
+  - a: -1
+    b: 3
+    c: -2
+  - a: 0
+    b: -1
+    c: 1
+  - a: 0
+    b: 0
+    c: 0
+  - a: 0
+    b: 1
+    c: -1
+  - a: 0
+    b: 2
+    c: -2
+  - a: 0
+    b: 3
+    c: -3
+  - a: 1
+    b: -1
+    c: 0
+  - a: 1
+    b: 0
+    c: -1
+  - a: 1
+    b: 1
+    c: -2
+  - a: 1
+    b: 2
+    c: -3
+  - a: 2
+    b: -2
+    c: 0
+  - a: 2
+    b: -1
+    c: -1
+  - a: 2
+    b: 0
+    c: -2
+  - a: 2
+    b: 1
+    c: -3
+  - a: 3
+    b: -2
+    c: -1
+  - a: 3
+    b: -1
+    c: -2
+  - a: 3
+    b: 0
+    c: -3
+  impulses:
+  - offset:
+      a: 0
+      b: 0
+      c: 0
+    releaseDelay: 0
+    impulse: 12
+    mode: 0
+    targetHeight: 0
+  walls: []

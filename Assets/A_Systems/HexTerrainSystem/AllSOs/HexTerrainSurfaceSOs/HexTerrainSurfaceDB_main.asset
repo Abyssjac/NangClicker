@@ -18,4 +18,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: ae0aef30b165b5040bb93b8b1ec7b9e8, type: 2}
   - {fileID: 11400000, guid: 083ab52f8ccf4c544b243340629fd766, type: 2}
   - {fileID: 11400000, guid: 7e8041ffb1d45434b9a623e30a1eb94e, type: 2}
+  - {fileID: 11400000, guid: 40c5557e6d0ee654a9314f3a2f56f8ea, type: 2}
   scanFolder: A_Systems/HexTerrainSystem/AllSOs/HexTerrainSurfaceSOs

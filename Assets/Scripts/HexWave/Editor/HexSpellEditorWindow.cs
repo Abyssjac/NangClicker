@@ -441,7 +441,7 @@ namespace NangClicker.HexWave.Editor
             foreach (var target in targets) target.peakHeight = Mathf.Max(target.peakHeight, Mathf.Abs(Height(target.coordinate)));
             while (elapsed + 1e-8 >= nextDamageTime)
             {
-                foreach (var target in targets) if (Movable(target.coordinate)) target.Sample(Height(target.coordinate), Damage, nextDamageTime);
+                foreach (var target in targets) if (Movable(target.coordinate)) target.Sample(world?.DamageHeight(target.coordinate) ?? 0, Damage, nextDamageTime);
                 nextDamageTime += Mathf.Max(0.01f, Damage.interval);
             }
             if (world.IsIdle)

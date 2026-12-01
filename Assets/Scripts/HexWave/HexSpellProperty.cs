@@ -1,4 +1,5 @@
 using System;
+using Abyss.Audio;
 using System.Collections.Generic;
 using JackyUtility;
 using UnityEngine;
@@ -7,7 +8,7 @@ using UnityEngine.Serialization;
 namespace NangClicker.HexWave
 {
     public enum Key_HexSpellPP { None = 0, Line = 1, Triangle = 2, ChargedTriangle = 3, StairHammer = 4,
-            Spell_HighStrike = 10, RaiseTerrain = 11,
+            Spell_HighStrike = 10, RaiseTerrain = 11, DefensePulse = 12, CommonAttack = 13, CircleAttack = 14, ArcAttack = 15,
         Convergence = 5, ResonanceCage = 6, RingEcho = 7, SinkRebound = 8, Aftershock = 9 }
     public enum HexSpellEdgeMode { Absorb = 0, Free = 1, Fixed = 2, Amplify = 3 }
     public enum HexSpellEventMode { Impulse = 0, LiftAndRelease = 1 }
@@ -46,6 +47,7 @@ namespace NangClicker.HexWave
     [CreateAssetMenu(fileName = "HexSpellPP_", menuName = "AllProperties/HexSpellProperty")]
     public sealed class HexSpellProperty : EnumStringKeyedProperty<Key_HexSpellPP>
     {
+        public const float MinimumChargeDuration = 0.01f;
         public string displayName = "New Spell";
         [TextArea] public string description;
         public Sprite icon;
@@ -54,7 +56,9 @@ namespace NangClicker.HexWave
         public MagicCircleLayout magicCircleLayout = new MagicCircleLayout();
         [Header("Wave Settings")]
         [Tooltip("Multiplies signed event impulses and target heights.")] public float strength = 1;
-        [Min(0.01f)] public float chargeDuration = 0.6f;
+        public SfxCue chantCue;
+        [Min(MinimumChargeDuration)] public float chargeDuration = 4f;
+        private void OnValidate() => chargeDuration = Mathf.Max(MinimumChargeDuration, chargeDuration);
         [Tooltip("Starts on mouse release, not mouse down. Walls affect every wave.")]
         [Min(0.01f)] public float wallDuration = 2.5f;
         [Tooltip("Perimeter response where there is no physical wall. Paint cells to add Amplify.")]

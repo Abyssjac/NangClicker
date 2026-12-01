@@ -16,6 +16,10 @@ namespace NangClicker.HexWave
         [SerializeField] private MagicCircleStyle footCircleStyle;
         [SerializeField] private AudioManager audioManager;
         [SerializeField] private SfxCue chantCue;
+        [SerializeField] private SfxCue shortChantCue;
+        [SerializeField] private SfxCue readyCue;
+        [SerializeField] private SfxCue releaseCue;
+        [SerializeField, Min(0)] private float shortChantMaximum = 5.4f;
         [SerializeField] private TMP_FontAsset chantFont;
         [SerializeField] private string[] phrases =
         {
@@ -52,12 +56,20 @@ namespace NangClicker.HexWave
             lastLit = -1;
         }
 
-        internal void Begin(HexSpellWave cast, HexWaveManager terrain, HexPlayerMotor player)
+        internal void Begin(HexSpellWave cast, HexSpellProperty spell, HexWaveManager terrain, HexPlayerMotor player)
+        {
+            BeginChant(terrain, player, cast.ChargeDuration, spell.chantCue, null);
+            session = cast;
+        }
+
+        internal void BeginBuildingChant(HexBuildableProperty structure, HexWaveManager terrain, HexPlayerMotor player) =>
+            BeginChant(terrain, player, structure.chargeDuration, structure.chantCue, "By stone and root, take form.");
+
+        private void BeginChant(HexWaveManager terrain, HexPlayerMotor player, float duration, SfxCue overrideCue, string text)
         {
             End();
-            session = cast;
             endedChant = false;
-            phrase = phrases != null && phrases.Length > 0 ? phrases[Random.Range(0, phrases.Length)] : null;
+            phrase = text ?? (phrases != null && phrases.Length > 0 ? phrases[Random.Range(0, phrases.Length)] : null);
             if (string.IsNullOrWhiteSpace(phrase)) phrase = "By stone and root, rise.";
             lastLit = -1;
             SetPortrait(true);
@@ -70,35 +82,47 @@ namespace NangClicker.HexWave
                 footCircle.InitializeForPlayer(footCircleStyle, terrain, player);
             }
 
-            if (audioManager != null && chantCue != null)
-                audioHandle = audioManager.PlaySfx(chantCue);
+            var cue = overrideCue != null ? overrideCue :
+                duration <= shortChantMaximum && shortChantCue != null ? shortChantCue : chantCue;
+            if (audioManager != null && cue != null)
+                audioHandle = audioManager.PlaySfx(cue);
             RefreshLine(0);
         }
 
         private void LateUpdate()
         {
             if (session == null) return;
-            if (session.Phase == HexCastPhase.Charging)
-            {
-                RefreshLine(session.ChargeProgress);
-                if (footCircle != null) footCircle.SetCharge(session.ChargeProgress, false);
-                return;
-            }
-
-            if (session.Phase != HexCastPhase.Ready)
-            {
+            if (session.Phase == HexCastPhase.Charging || session.Phase == HexCastPhase.Ready)
+                UpdateProgress(session.ChargeProgress);
+            else
                 End();
+        }
+
+        internal void UpdateBuildingChant(float progress) => UpdateProgress(progress);
+
+        private void UpdateProgress(float progress)
+        {
+            if (progress < 1)
+            {
+                RefreshLine(progress);
+                if (footCircle != null) footCircle.SetCharge(progress, false);
                 return;
             }
 
             if (!endedChant)
             {
                 StopChant();
+                if (audioManager != null && readyCue != null) audioManager.PlaySfx(readyCue);
                 RefreshLine(1);
                 readyUntil = Time.unscaledTime + 0.9f;
                 if (ready != null) ready.text = "READY";
             }
             if (ready != null && Time.unscaledTime >= readyUntil) ready.text = "";
+        }
+
+        internal void PlayRelease()
+        {
+            if (audioManager != null && releaseCue != null) audioManager.PlaySfx(releaseCue);
         }
 
         internal void End()
@@ -112,7 +136,7 @@ namespace NangClicker.HexWave
         private void StopChant()
         {
             endedChant = true;
-            audioHandle.Stop();
+            audioHandle.Stop(0.14f);
             audioHandle = default;
             if (footCircle != null)
             {

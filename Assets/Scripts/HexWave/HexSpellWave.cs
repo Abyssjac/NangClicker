@@ -32,6 +32,8 @@ namespace NangClicker.HexWave
         }
         private sealed class Field
         {
+            public int remainingRelayHops = 6;
+            public HashSet<(int Cell, int Direction)> relayContacts;
             public float[] height, velocity, nextHeight, nextVelocity;
             public int quiet;
             public Field(int n) { height = new float[n]; velocity = new float[n]; nextHeight = new float[n]; nextVelocity = new float[n]; }
@@ -53,7 +55,7 @@ namespace NangClicker.HexWave
         private int wallVersion = -1;
         private float chargeElapsed;
         private double releasedAt;
-        private Field impulseField;
+
         private const float RecoveryDuration = 0.16f;
         internal bool AutoRelease { get; }
         internal float WallDuration { get; }
@@ -100,6 +102,73 @@ namespace NangClicker.HexWave
             RefreshTopology();
         }
 
+        internal static HexSpellWave FromRelay(HexWaveWorld world, HexWaveWorld.RelayPulse pulse) => new HexSpellWave(world, pulse);
+
+        private HexSpellWave(HexWaveWorld world, HexWaveWorld.RelayPulse pulse)
+        {
+            this.world = world;
+            settings = pulse.settings;
+            Origin = pulse.exit;
+            ChargeDuration = HexSpellProperty.MinimumChargeDuration;
+            Phase = HexCastPhase.Released;
+            chargeElapsed = ChargeDuration;
+            releasedAt = world.Time;
+            defaultBoundary = new HexBoundarySource(new HexBoundarySettings
+                { mode = HexSpellEdgeMode.Absorb, damping = 5, absorptionWidth = 1 }, false);
+            var queue = new Queue<HexCoordinate>();
+            indices.Add(Origin, 0);
+            cells.Add(Origin);
+            queue.Enqueue(Origin);
+            while (queue.Count > 0)
+            {
+                var cell = queue.Dequeue();
+                for (int d = 0; d < 6; d++)
+                {
+                    var next = cell.GetNeighbor(d);
+                    if (next.DistanceTo(Origin) > 3 || world.IsBlocked(next) || indices.ContainsKey(next)) continue;
+                    indices.Add(next, cells.Count);
+                    cells.Add(next);
+                    queue.Enqueue(next);
+                }
+            }
+            neighbors = new int[cells.Count, 6];
+            boundaries = new HexBoundarySource[cells.Count, 6];
+            blocked = new bool[cells.Count];
+            damping = new float[cells.Count];
+            var field = new Field(cells.Count) { remainingRelayHops = pulse.hops };
+            field.velocity[0] = pulse.impulse / settings.mass;
+            fields.Add(field);
+            RefreshTopology();
+        }
+
+        internal void InterceptRelays()
+        {
+            foreach (var field in fields)
+            {
+                for (int i = 0; i < cells.Count; i++)
+                {
+                    if (blocked[i]) continue;
+                    float height = field.height[i];
+                    float velocity = field.velocity[i];
+                    if (Mathf.Abs(height) < 0.025f || height * velocity <= 0) continue;
+
+                    bool absorbed = false;
+                    for (int d = 0; d < 6; d++)
+                    {
+                        var wall = cells[i].GetNeighbor(d);
+                        if (!world.IsRelayWall(wall) || field.relayContacts != null && field.relayContacts.Contains((i, d))) continue;
+                        if (!world.TryRelay(wall, cells[i], height, velocity, field.remainingRelayHops, settings)) continue;
+                        if (field.relayContacts == null) field.relayContacts = new HashSet<(int, int)>();
+                        field.relayContacts.Add((i, d));
+                        absorbed = true;
+                    }
+                    if (absorbed) field.height[i] = field.velocity[i] = 0;
+                }
+            }
+        }
+
+        internal event Action<HexCoordinate, float> LiftReleased;
+
         public HexCoordinate GetCoordinate(int i) => cells[i];
         internal void CollectImpactCells(HashSet<HexCoordinate> result)
         {
@@ -115,6 +184,14 @@ namespace NangClicker.HexWave
             foreach (var r in recoveries) if (r.index == i) h += RecoveryValue(r, false);
             return h;
         }
+        public float GetDamageHeight(HexCoordinate cell)
+        {
+            if (!indices.TryGetValue(cell, out int index) || blocked[index]) return 0;
+            float height = 0;
+            foreach (var field in fields) height += field.height[index];
+            return height;
+        }
+
         public float GetVelocity(int i)
         {
             float v = 0; foreach (var f in fields) v += f.velocity[i];
@@ -196,13 +273,15 @@ namespace NangClicker.HexWave
                 if (blocked[e.index]) continue;
                 if (e.mode == HexSpellEventMode.Impulse)
                 {
-                    if (impulseField == null) { impulseField = new Field(cells.Count); fields.Add(impulseField); }
-                    impulseField.velocity[e.index] += e.value / settings.mass;
+                    var field = new Field(cells.Count);
+                    field.velocity[e.index] = e.value / settings.mass;
+                    fields.Add(field);
                 }
                 else
                 {
                     var f = new Field(cells.Count); f.height[e.index] = e.value;
                     fields.Add(f); // Preserve target height and zero endpoint velocity; no additional impulse.
+                    LiftReleased?.Invoke(cells[e.index], e.value);
                 }
             }
         }
@@ -303,7 +382,6 @@ namespace NangClicker.HexWave
                     quiet = Mathf.Abs(f.height[i]) <= settings.sleepHeight && Mathf.Abs(f.velocity[i]) <= settings.sleepVelocity;
                 f.quiet = quiet ? f.quiet + 1 : 0;
                 if (f.quiet < settings.sleepSteps) continue;
-                if (ReferenceEquals(f, impulseField)) impulseField = null;
                 fields.RemoveAt(fIndex);
             }
             if ((Phase == HexCastPhase.Released || Phase == HexCastPhase.Cancelled) &&

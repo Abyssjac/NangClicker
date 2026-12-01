@@ -17,20 +17,26 @@ MonoBehaviour:
   displayName: Triangle Strike
   description: Three triangular impulses; anchor is the lowest red hex.
   icon: {fileID: 21300000, guid: fd8ed8efc609cf842afd24659d9ebad7, type: 3}
-  magicCircleStyle: {fileID: 0}
+  magicCircleStyle: {fileID: 11400000, guid: d25a7e1055299f7449431e2ec9d180a5, type: 2}
   magicCircleLayout:
     mode: 0
     cellSource: 0
     firstAt: 0
     lastAt: 0.7
-    sizeInTiles: 1
+    sizeInTiles: 2.05
     authored: []
   strength: 1
+  chantCue: {fileID: 0}
   chargeDuration: 10
   wallDuration: 2.5
   edgeMode: 0
   edgeDamping: 5
   absorptionWidth: 2
+  terrainRaise:
+    enabled: 0
+    height: 0
+    holdSeconds: 0
+    infinite: 0
   region:
   - a: 0
     b: 0

@@ -154,7 +154,15 @@ namespace NangClicker.HexWave
                     layer.Opacity = 0;
                     continue;
                 }
-                float layerProgress = circleProgress >= 1 ? 1 : Mathf.InverseLerp(config.appearAt, 1, circleProgress);
+                float complete = config.completeAt > config.appearAt ? config.completeAt : 1;
+                float layerProgress = circleProgress >= complete ? 1 : Mathf.InverseLerp(config.appearAt, complete, circleProgress);
+                float formation = Mathf.SmoothStep(0, 1, layerProgress);
+                var pose = config.localPosition;
+                layer.Renderer.transform.localPosition = new Vector3(pose.x, pose.z,
+                    -pose.y + config.riseFrom * (1 - formation));
+                float width = layer.Renderer.sprite.rect.width / layer.Renderer.sprite.pixelsPerUnit;
+                layer.Renderer.transform.localScale = Vector3.one *
+                    (config.scale / width * Mathf.Lerp(config.buildScale, 1, formation));
                 layer.Opacity = Mathf.Clamp01(config.opacityOverCharge.Evaluate(layerProgress));
                 layer.Emission = Mathf.Max(0, config.emissionOverCharge.Evaluate(layerProgress));
                 layer.Color = config.tint * config.colorOverCharge.Evaluate(layerProgress);

@@ -15,6 +15,10 @@ namespace NangClicker.HexWave
         public bool faceCastDirection;
         public float degreesPerSecond;
         [Range(0, 1)] public float appearAt;
+        [Tooltip("Zero uses the full charge. Otherwise this layer completes by the selected charge progress.")]
+        [Range(0, 1)] public float completeAt;
+        [Min(0)] public float riseFrom;
+        [Range(0.01f, 1)] public float buildScale = 1;
         [ColorUsage(false, true)] public Color tint = Color.white;
         public Gradient colorOverCharge = new Gradient();
         public AnimationCurve opacityOverCharge = AnimationCurve.EaseInOut(0, 0, 0.3f, 1);

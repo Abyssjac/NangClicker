@@ -157,7 +157,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &4524634480845337523
 RectTransform:
   m_ObjectHideFlags: 0
@@ -615,7 +615,7 @@ MonoBehaviour:
   guidePanel: {fileID: 262231044807831483}
   baseHealthText: {fileID: 3814798290647822779}
   failPanel: {fileID: 9117319092860903802}
-  showGuideOnStart: 1
+  showGuideOnStart: 0
   pauseOnFailure: 1
 --- !u!1 &8357146475222657385
 GameObject:

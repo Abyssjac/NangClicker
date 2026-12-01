@@ -19,6 +19,11 @@ namespace NangClicker.HexWave
             public HexBoundarySource source;
             public float height;
             public double start, fallStart;
+            public HexBuildableKind kind;
+            public readonly Dictionary<HexCoordinate, HexCoordinate> exits = new Dictionary<HexCoordinate, HexCoordinate>();
+            public readonly Dictionary<HexCoordinate, double> flashes = new Dictionary<HexCoordinate, double>();
+            public float relayGain;
+            public int relayHops;
         }
 
         private const double TerrainBlendSeconds = 0.24;
@@ -30,9 +35,11 @@ namespace NangClicker.HexWave
         private readonly Dictionary<HexCoordinate, List<Lease>> wallLeases = new Dictionary<HexCoordinate, List<Lease>>();
         private readonly List<HexSpellWave> casts = new List<HexSpellWave>();
         private readonly Dictionary<HexCoordinate, Vector2> freeSnapshot = new Dictionary<HexCoordinate, Vector2>();
+        private readonly List<RelayPulse> relayPulses = new List<RelayPulse>();
         private readonly List<HexCoordinate> expiredCells = new List<HexCoordinate>();
         private readonly HexBoundarySource fixedBoundary = new HexBoundarySource(HexBoundarySettings.Fixed);
         private long nextOrder;
+        private int relayWallCount;
         public double Time { get; private set; }
         public int WallVersion { get; private set; }
         public int TerrainVersion { get; private set; }
@@ -53,6 +60,80 @@ namespace NangClicker.HexWave
             float up = Mathf.SmoothStep(0, 1, (float)((Time - terrain.start) / TerrainBlendSeconds));
             float down = Mathf.SmoothStep(1, 0, (float)((Time - terrain.fallStart) / TerrainBlendSeconds));
             return terrain.height * up * down;
+        }
+
+        internal struct RelayPulse
+        {
+            public HexCoordinate exit;
+            public float impulse;
+            public int hops;
+            public HexWaveSettings settings;
+        }
+
+        internal bool PlaceStructure(HexCoordinate cell, HexBuildableProperty structure, int direction)
+        {
+            if (structure == null || IsBlocked(cell) || !HexSpellProperty.Finite(structure.height) || structure.height <= 0 ||
+                !HexSpellProperty.Finite(structure.holdSeconds) || structure.holdSeconds < 0) return false;
+            var response = ResolveProfile(Key_HexBoundaryProfilePP.Absorb);
+            if (response == null || !response.IsValid || response.mode != HexSpellEdgeMode.Absorb) return false;
+            var terrain = new RaisedTerrain
+            {
+                kind = structure.kind,
+                height = structure.height,
+                start = Time,
+                fallStart = structure.holdSeconds > 0 ? Time + TerrainBlendSeconds + structure.holdSeconds : double.PositiveInfinity,
+                source = new HexBoundarySource(response.Settings, true, response.amplification),
+                relayGain = Mathf.Clamp(structure.relayGain, 1, 3),
+                relayHops = Mathf.Clamp(structure.relayHops, 1, 6)
+            };
+            if (structure.kind == HexBuildableKind.RelayWall)
+            {
+                if (structure.inputDirections == null) return false;
+                foreach (int input in structure.inputDirections)
+                {
+                    if (input < 0 || input > 5) return false;
+                    var offset = HexCoordinate.GetNeighborDirection(input).Rotate(direction);
+                    terrain.exits[cell + offset] = cell + HexCoordinate.GetNeighborDirection((input + 3) % 6).Rotate(direction);
+                }
+                if (terrain.exits.Count == 0) return false;
+                relayWallCount++;
+            }
+            raisedTerrain.Add(cell, terrain);
+            TerrainVersion++;
+            WallVersion++;
+            RefreshTopology();
+            return true;
+        }
+
+        internal bool IsRelayWall(HexCoordinate cell) => raisedTerrain.TryGetValue(cell, out var terrain) &&
+            terrain.kind == HexBuildableKind.RelayWall;
+
+        internal bool TryRelay(HexCoordinate wall, HexCoordinate input, float h, float v, int remainingHops, HexWaveSettings settings)
+        {
+            if (!raisedTerrain.TryGetValue(wall, out var terrain) || !terrain.exits.TryGetValue(input, out var exit))
+                return false;
+
+            terrain.flashes[input] = Time;
+            if (!IsBlocked(exit) && remainingHops > 0)
+            {
+                // Convert the intercepted local oscillator energy into an equivalent impulse.
+                float stiffness = settings.kOrigin + 6 * settings.kNeighbor;
+                float speed = Mathf.Sqrt(v * v + h * h * stiffness / settings.mass);
+                float impulse = Mathf.Sign(h) * settings.mass * speed * terrain.relayGain;
+                relayPulses.Add(new RelayPulse
+                { exit = exit, impulse = impulse, hops = Mathf.Min(remainingHops, terrain.relayHops) - 1, settings = settings });
+                terrain.flashes[exit] = Time;
+            }
+            return true;
+        }
+
+        private void RelayWaves()
+        {
+            if (relayWallCount == 0) return;
+            foreach (var cast in casts) cast.InterceptRelays();
+            foreach (var pulse in relayPulses)
+                casts.Add(HexSpellWave.FromRelay(this, pulse));
+            relayPulses.Clear();
         }
 
         public bool LowerTerrain(HexCoordinate cell)
@@ -169,10 +250,19 @@ namespace NangClicker.HexWave
         public float WallFlash(HexCoordinate cell) => Mathf.Clamp01(1 - (float)(Time - GetWallSource(cell).LastTriggerTime) / 0.16f);
         public float ContactFlash(HexCoordinate wall, HexCoordinate contact)
         {
+            if (raisedTerrain.TryGetValue(wall, out var terrain) && terrain.flashes.TryGetValue(contact, out double flash))
+                return Mathf.Clamp01(1 - (float)(Time - flash) / 0.22f);
             var source = GetWallSource(wall);
             return source.ContactFlash(contact, Time);
         }
         public float Height(HexCoordinate cell) { float h = 0; foreach (var cast in casts) h += cast.GetHeight(cell); return h; }
+        public float DamageHeight(HexCoordinate cell)
+        {
+            float height = 0;
+            foreach (var cast in casts) height += cast.GetDamageHeight(cell);
+            return height;
+        }
+
         public float Velocity(HexCoordinate cell) { float v = 0; foreach (var cast in casts) v += cast.GetVelocity(cell); return v; }
         public HexMotionControl Control(HexCoordinate cell)
         {
@@ -195,6 +285,7 @@ namespace NangClicker.HexWave
                 if (Time + 1e-8 >= pair.Value.fallStart + TerrainBlendSeconds) expiredCells.Add(pair.Key);
             foreach (var cell in expiredCells)
             {
+                if (IsRelayWall(cell)) relayWallCount--;
                 raisedTerrain.Remove(cell);
                 TerrainVersion++;
                 WallVersion++;
@@ -245,6 +336,7 @@ namespace NangClicker.HexWave
                 foreach (var cast in casts) cast.Integrate(dt);
                 Time = stop;
                 foreach (var cast in casts) cast.AdvanceControl(dt);
+                RelayWaves();
                 Amplify();
                 ProcessBoundaries();
             }
@@ -255,7 +347,7 @@ namespace NangClicker.HexWave
         {
             foreach (var cast in casts) cast.Cancel();
             if (raisedTerrain.Count > 0) TerrainVersion++;
-            casts.Clear(); wallLeases.Clear(); raisedTerrain.Clear(); freeSnapshot.Clear(); Time = 0; WallVersion++;
+            casts.Clear(); wallLeases.Clear(); raisedTerrain.Clear(); freeSnapshot.Clear(); relayPulses.Clear(); relayWallCount = 0; Time = 0; WallVersion++;
         }
     }
 }

@@ -14,7 +14,7 @@ namespace NangClicker.HexWave
         [SerializeField] private GameObject failPanel;
 
         [Header("Behavior")]
-        [SerializeField] private bool showGuideOnStart = true;
+        [SerializeField] private bool showGuideOnStart;
         [SerializeField] private bool pauseOnFailure = true;
 
         private bool subscribed;
@@ -26,6 +26,7 @@ namespace NangClicker.HexWave
         private void Awake()
         {
             ResolveEnemyManager();
+            SetGuideVisible(showGuideOnStart);
             if (failPanel != null)
                 failPanel.SetActive(false);
         }
@@ -64,9 +65,20 @@ namespace NangClicker.HexWave
             if (Input.GetKeyDown(KeyCode.I))
                 ToggleGuide();
 
-            if (!failed || !Input.GetKeyDown(KeyCode.R))
-                return;
+            if (!failed || restartRequested || !Input.GetKeyDown(KeyCode.R) ||
+                !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt)) return;
 
+#if UNITY_EDITOR
+            var scene = gameObject.scene;
+            if (enemyManager != null && enemyManager.WaveManager != null && enemyManager.WaveManager.UsesExplicitTerrainRoles &&
+                !Application.CanStreamedLevelBeLoaded(scene.path))
+            {
+                restartRequested = true;
+                Time.timeScale = timeScaleBeforeFailure;
+                UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path,
+                    new LoadSceneParameters(LoadSceneMode.Single));
+            }
+#endif
         }
 
         public void Configure(

@@ -17,12 +17,26 @@ MonoBehaviour:
   displayName: New Spell
   description: 
   icon: {fileID: 0}
+  magicCircleStyle: {fileID: 0}
+  magicCircleLayout:
+    mode: 0
+    cellSource: 0
+    firstAt: 0
+    lastAt: 0.7
+    sizeInTiles: 1
+    authored: []
   strength: 1
-  chargeDuration: 0.6
+  chantCue: {fileID: 0}
+  chargeDuration: 4
   wallDuration: 2.5
   edgeMode: 0
   edgeDamping: 5
   absorptionWidth: 2
+  terrainRaise:
+    enabled: 0
+    height: 0
+    holdSeconds: 0
+    infinite: 0
   region:
   - a: 0
     b: 0

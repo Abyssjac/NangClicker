@@ -14,6 +14,8 @@ namespace NangClicker.HexWave
         private Image[] frames, icons;
         private TMP_Text[] cooldownLabels;
         private Button[] buttons;
+        private HexBuildManager building;
+        private TMP_Text modeLabel;
         private static HexSpellTestUI active;
         private Texture2D portraitShade, footerShade;
 
@@ -25,6 +27,7 @@ namespace NangClicker.HexWave
             if (manager == null) manager = GetComponent<SpellManager>();
             if (manager == null) return;
             active = this;
+            building = GetComponent<HexBuildManager>();
             var root = new GameObject("Spell HUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             root.transform.SetParent(transform, false);
             var canvas = root.GetComponent<Canvas>();
@@ -41,6 +44,11 @@ namespace NangClicker.HexWave
 
             int count = manager.Slots.Length;
             panel = MakeRect("Spell Slots", root.transform, new Vector2(count * 88, 82), slotOffset);
+            if (building != null)
+            {
+                modeLabel = MakeText("Action mode", root.transform, new Vector2(440, 32), slotOffset + Vector2.up * 83, 19);
+                modeLabel.alignment = TextAlignmentOptions.MidlineLeft;
+            }
             frames = new Image[count];
             icons = new Image[count];
             cooldownLabels = new TMP_Text[count];
@@ -53,7 +61,11 @@ namespace NangClicker.HexWave
                 buttons[i] = slot.gameObject.AddComponent<Button>();
                 buttons[i].targetGraphic = frames[i];
                 buttons[i].transition = Selectable.Transition.None;
-                buttons[i].onClick.AddListener(() => manager.SelectSlot(index));
+                buttons[i].onClick.AddListener(() =>
+                {
+                    if (building != null && building.BuildMode) building.SelectSlot(index);
+                    else manager.SelectSlot(index);
+                });
 
                 var inside = MakeRect("Face", slot, new Vector2(72, 72), new Vector2(3, 3)).gameObject.AddComponent<Image>();
                 inside.color = new Color(0.05f, 0.075f, 0.092f, 0.96f);
@@ -78,18 +90,21 @@ namespace NangClicker.HexWave
         private void Update()
         {
             if (frames == null || manager == null) return;
+            bool buildMode = building != null && building.BuildMode;
+            if (modeLabel != null) modeLabel.text = buildMode ? "BUILD  ·  " + building.Status : "SPELLS   [TAB] BUILD";
             for (int i = 0; i < frames.Length; i++)
             {
-                var spell = manager.GetSpell(i);
-                bool selected = i == manager.SelectedSlot;
-                float cooldown = manager.GetCooldownRemaining(i);
+                var spell = buildMode ? null : manager.GetSpell(i);
+                var structure = buildMode ? building.GetBuildable(i) : null;
+                bool selected = i == (buildMode ? building.SelectedSlot : manager.SelectedSlot);
+                float cooldown = buildMode ? 0 : manager.GetCooldownRemaining(i);
                 frames[i].color = selected ? new Color(1, 0.76f, 0.36f) : new Color(0.39f, 0.51f, 0.52f);
-                icons[i].sprite = spell != null ? spell.icon : null;
+                icons[i].sprite = structure != null ? structure.icon : spell != null ? spell.icon : null;
                 icons[i].enabled = icons[i].sprite != null;
                 icons[i].color = cooldown > 0 ? new Color(0.42f, 0.47f, 0.47f) :
                     selected ? Color.white : new Color(0.68f, 0.77f, 0.79f);
                 cooldownLabels[i].text = cooldown > 0 ? $"{cooldown:0.0}" : "";
-                buttons[i].interactable = spell != null && Time.timeScale > 0;
+                buttons[i].interactable = (structure != null || spell != null) && Time.timeScale > 0;
             }
         }
 

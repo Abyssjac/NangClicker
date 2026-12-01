@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Generic;
+using JackyUtility;
+using TMPro;
+using UnityEngine;
+
+namespace NangClicker.HexWave
+{
+    public sealed partial class HexEnemyManager
+    {
+        [Header("Portal waves")]
+        [SerializeField] private bool usePortalWaves;
+        [SerializeField] private HexEnemyPortal[] portals = Array.Empty<HexEnemyPortal>();
+        [SerializeField] private Key_HexEnemyWavePP[] waveOrder = Array.Empty<Key_HexEnemyWavePP>();
+        [Min(0), SerializeField] private float waveBreak = 6;
+        [Min(0), SerializeField] private float firstWaveDelay = 8;
+        [SerializeField] private TMP_Text waveLabel;
+
+        private sealed class MovingEnemy
+        {
+            public HexEnemyProperty data;
+            public Transform view;
+            public SpriteRenderer sprite;
+            public int hp;
+            public TMP_Text healthText;
+            public HexCoordinate from, to, cell;
+            public Vector3 position, previousPosition;
+            public float fraction;
+        }
+
+        private struct Spawn
+        {
+            public double time;
+            public HexEnemyProperty enemy;
+        }
+
+        private readonly List<MovingEnemy> movingEnemies = new List<MovingEnemy>();
+        private readonly List<Spawn> pendingSpawns = new List<Spawn>();
+        private readonly Dictionary<HexPortalId, HexEnemyPortal> portalLookup = new Dictionary<HexPortalId, HexEnemyPortal>();
+        private readonly Dictionary<HexCoordinate, int> alternateRoutes = new Dictionary<HexCoordinate, int>();
+        private readonly Queue<HexCoordinate> routeQueue = new Queue<HexCoordinate>();
+        private HexEnemyDatabase enemyDatabase;
+        private HexEnemyWaveDatabase waveDatabase;
+        private HexEnemyPortal activePortal;
+        private int waveIndex, spawnIndex;
+        private double waveStart;
+        private bool waveActive, wavesReady, wavesCleared;
+        private string waveMessage;
+
+        public int ActiveWaveNumber => wavesReady && !wavesCleared ? waveIndex + 1 : 0;
+        public HexPortalId? ActivePortalId => activePortal != null ? activePortal.Id : (HexPortalId?)null;
+        public bool WavesCleared => wavesCleared;
+
+        public void ConfigurePortalWaves(HexEnemyPortal[] sources, Key_HexEnemyWavePP[] order, TMP_Text label)
+        {
+            usePortalWaves = true;
+            portals = sources;
+            waveOrder = order;
+            waveLabel = label;
+        }
+
+        private void StartPortalWaves()
+        {
+            var databaseManager = PropertyDatabaseManager.Instance;
+            enemyDatabase = databaseManager != null ? databaseManager.GetDatabase<HexEnemyDatabase>() : null;
+            waveDatabase = databaseManager != null ? databaseManager.GetDatabase<HexEnemyWaveDatabase>() : null;
+            portalLookup.Clear();
+            foreach (var portal in portals)
+            {
+                if (portal == null || portal.Cell == HexCoordinate.Origin ||
+                    !distanceField.ContainsKey(portal.Cell) || !portalLookup.TryAdd(portal.Id, portal))
+                {
+                    FailWaveSetup("The scene has a missing, duplicate or unreachable portal.");
+                    return;
+                }
+            }
+
+            if (enemyDatabase == null || waveDatabase == null || waveOrder.Length == 0)
+            {
+                FailWaveSetup("Enemy and wave databases and a wave order are required.");
+                return;
+            }
+
+            foreach (var key in waveOrder)
+            {
+                var wave = waveDatabase.GetByEnum(key);
+                if (wave == null || !portalLookup.ContainsKey(wave.portal) || wave.batches == null || wave.batches.Length == 0)
+                {
+                    FailWaveSetup($"Wave {key} needs a valid portal and at least one spawn batch.");
+                    return;
+                }
+                foreach (var batch in wave.batches)
+                {
+                    var enemy = enemyDatabase.GetByEnum(batch.enemy);
+                    if (enemy == null || enemy.sprite == null || enemy.maxHealth < 1 || enemy.baseDamage < 1 ||
+                        !HexSpellProperty.Finite(enemy.moveSpeed) || enemy.moveSpeed <= 0 || batch.count < 1 ||
+                        !HexSpellProperty.Finite(batch.offsetSeconds) || batch.offsetSeconds < 0 ||
+                        !HexSpellProperty.Finite(batch.spawnSeconds) || batch.spawnSeconds < 0)
+                    {
+                        FailWaveSetup($"Wave {key} has an invalid spawn batch for {batch.enemy}.");
+                        return;
+                    }
+                }
+            }
+
+            wavesReady = true;
+            wavesCleared = false;
+            waveIndex = 0;
+            PrepareWave(firstWaveDelay);
+        }
+
+        private void FailWaveSetup(string message)
+        {
+            wavesReady = false;
+            Debug.LogError(message, this);
+            SetWaveMessage(message);
+        }
+
+        private void PrepareWave(float delay)
+        {
+            pendingSpawns.Clear();
+            spawnIndex = 0;
+            waveActive = false;
+            waveStart = simulationClock + delay;
+            var wave = waveDatabase.GetByEnum(waveOrder[waveIndex]);
+            activePortal = portalLookup[wave.portal];
+            foreach (var portal in portals) portal.SetHighlighted(portal == activePortal);
+
+            foreach (var batch in wave.batches)
+            {
+                var enemy = enemyDatabase.GetByEnum(batch.enemy);
+                for (int i = 0; i < batch.count; i++)
+                {
+                    float fraction = batch.count == 1 ? 0 : (float)i / (batch.count - 1);
+                    pendingSpawns.Add(new Spawn { time = waveStart + batch.offsetSeconds + fraction * batch.spawnSeconds, enemy = enemy });
+                }
+            }
+            pendingSpawns.Sort((a, b) => a.time.CompareTo(b.time));
+        }
+
+        private void TickPortalWaves(float dt)
+        {
+            if (!wavesReady || wavesCleared || targetPointsRemaining <= 0) return;
+            simulationClock += dt;
+
+            if (simulationClock + 1e-6 >= nextHurtTime)
+            {
+                HurtMovingEnemies();
+                nextHurtTime += enemyHurtStep;
+            }
+
+            for (int i = movingEnemies.Count - 1; i >= 0; i--)
+            {
+                var enemy = movingEnemies[i];
+                enemy.previousPosition = enemy.position;
+                if (!AdvanceEnemy(enemy, dt)) continue;
+                RemoveEnemy(i);
+                RecordGoal(1, enemy.data.baseDamage);
+                if (targetPointsRemaining <= 0) return;
+            }
+
+            waveActive |= simulationClock >= waveStart;
+            while (spawnIndex < pendingSpawns.Count && pendingSpawns[spawnIndex].time <= simulationClock &&
+                distanceField.ContainsKey(activePortal.Cell))
+                SpawnEnemy(pendingSpawns[spawnIndex++].enemy);
+
+            if (waveActive && spawnIndex == pendingSpawns.Count && movingEnemies.Count == 0)
+            {
+                if (++waveIndex >= waveOrder.Length)
+                {
+                    wavesCleared = true;
+                    activePortal.SetHighlighted(false);
+                    activePortal = null;
+                    SetWaveMessage("ALL WAVES CLEARED");
+                    return;
+                }
+                PrepareWave(waveBreak);
+            }
+
+            string title = $"WAVE {waveIndex + 1}/{waveOrder.Length}  ·  GATE {activePortal.Id}";
+            SetWaveMessage(waveActive ? $"{title}  ·  {movingEnemies.Count + pendingSpawns.Count - spawnIndex} SLIMES"
+                : $"{title} IN {Mathf.CeilToInt((float)(waveStart - simulationClock))}s");
+        }
+
+        private void SetWaveMessage(string message)
+        {
+            if (waveLabel == null || waveMessage == message) return;
+            waveMessage = message;
+            waveLabel.text = message;
+        }
+
+        private void SpawnEnemy(HexEnemyProperty data)
+        {
+            var cell = activePortal.Cell;
+            var instance = new GameObject(data.displayName, typeof(SpriteRenderer), typeof(HexFacingCamera));
+            instance.transform.SetParent(transform, true);
+            var sprite = instance.GetComponent<SpriteRenderer>();
+            sprite.sprite = data.sprite;
+            float spriteHeight = Mathf.Max(0.01f, data.sprite.bounds.size.y);
+            instance.transform.localScale = Vector3.one * data.visualSize / spriteHeight;
+            var position = waveManager.GetSimulationSurface(cell);
+            instance.transform.position = position + Vector3.up * 0.025f;
+            var healthText = CreateHealthText(instance.transform, data);
+            movingEnemies.Add(new MovingEnemy
+            { data = data, hp = data.maxHealth, healthText = healthText, from = cell, to = cell, cell = cell, position = position, previousPosition = position, view = instance.transform, sprite = sprite });
+        }
+
+        private TMP_Text CreateHealthText(Transform parent, HexEnemyProperty data)
+        {
+            var label = new GameObject("Health", typeof(TextMeshPro));
+            label.transform.SetParent(parent, false);
+            float scale = Mathf.Max(0.001f, parent.localScale.y);
+            label.transform.localPosition = Vector3.up * (data.visualSize + 0.20f) / scale;
+            label.transform.localScale = Vector3.one / scale;
+            var text = label.GetComponent<TextMeshPro>();
+            text.font = TMP_Settings.defaultFontAsset;
+            text.fontSize = 3.2f;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = new Color(1, 0.96f, 0.82f);
+            text.rectTransform.sizeDelta = new Vector2(1.7f, 0.45f);
+            text.text = $"{data.maxHealth} / {data.maxHealth}";
+            text.GetComponent<MeshRenderer>().sortingOrder = 2;
+            return text;
+        }
+
+        private bool AdvanceEnemy(MovingEnemy enemy, float dt)
+        {
+            float movement = enemy.data.moveSpeed * dt;
+            while (movement > 0)
+            {
+                if (enemy.from == enemy.to)
+                {
+                    if (enemy.cell == HexCoordinate.Origin) return true;
+                    if (!PickNextCell(enemy.from, out enemy.to)) break;
+                }
+
+                if (!waveManager.TryGetCellIndex(enemy.to, out int index) || waveManager.IsNavigationBlocked(index))
+                {
+                    if (enemy.fraction <= 0 || !waveManager.TryGetCellIndex(enemy.from, out int startIndex) ||
+                        waveManager.IsNavigationBlocked(startIndex)) break;
+
+                    float back = movement / SegmentLength(enemy);
+                    enemy.fraction = Mathf.Max(0, enemy.fraction - back);
+                    if (enemy.fraction == 0) enemy.to = enemy.from;
+                    break;
+                }
+
+                float length = SegmentLength(enemy);
+                float step = Mathf.Min(movement, (1 - enemy.fraction) * length);
+                enemy.fraction += step / length;
+                movement -= step;
+                if (enemy.fraction < 0.999999f) break;
+                enemy.from = enemy.to;
+                enemy.fraction = 0;
+                enemy.cell = enemy.from;
+                if (enemy.cell == HexCoordinate.Origin) return true;
+            }
+
+            Vector3 a = waveManager.GetSimulationSurface(enemy.from);
+            Vector3 b = waveManager.GetSimulationSurface(enemy.to);
+            enemy.position = Vector3.Lerp(a, b, enemy.fraction);
+            if (Mathf.Abs(enemy.fraction - 0.5f) > 0.00001f &&
+                waveManager.TryGetCellAtWorld(enemy.position, out var occupied))
+                enemy.cell = occupied.Coordinate;
+            return enemy.cell == HexCoordinate.Origin;
+        }
+
+        private float SegmentLength(MovingEnemy enemy)
+        {
+            Vector3 a = waveManager.GetSimulationSurface(enemy.from);
+            Vector3 b = waveManager.GetSimulationSurface(enemy.to);
+            return Mathf.Max(0.001f, new Vector2(b.x - a.x, b.z - a.z).magnitude);
+        }
+
+        private bool PickNextCell(HexCoordinate current, out HexCoordinate next)
+        {
+            next = current;
+            if (!distanceField.TryGetValue(current, out int distance) || distance == 0) return false;
+            coordinateBuffer.Clear();
+            for (int direction = 0; direction < 6; direction++)
+            {
+                HexCoordinate neighbor = current.GetNeighbor(direction);
+                if (distanceField.TryGetValue(neighbor, out int adjacentDistance) && adjacentDistance < distance)
+                    coordinateBuffer.Add(neighbor);
+            }
+            if (coordinateBuffer.Count == 0) return false;
+            next = coordinateBuffer[random.Next(coordinateBuffer.Count)];
+            return true;
+        }
+
+        private void LateUpdate()
+        {
+            if (!usePortalWaves) return;
+            float blend = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+            foreach (var enemy in movingEnemies)
+            {
+                Vector3 a = waveManager.TryGetSurfacePoint(enemy.from, out var surfaceA) ? surfaceA : enemy.position;
+                Vector3 b = waveManager.TryGetSurfacePoint(enemy.to, out var surfaceB) ? surfaceB : enemy.position;
+                Vector3 position = Vector3.Lerp(enemy.previousPosition, enemy.position, blend);
+                position.y = Mathf.Lerp(a.y, b.y, enemy.fraction) + 0.025f;
+                enemy.view.position = position;
+                enemy.sprite.color = Color.Lerp(new Color(1, 0.62f, 0.54f), Color.white, (float)enemy.hp / enemy.data.maxHealth);
+            }
+        }
+
+        private void HurtMovingEnemies()
+        {
+            var settings = DamageSettings;
+            for (int i = movingEnemies.Count - 1; i >= 0; i--)
+            {
+                var enemy = movingEnemies[i];
+                if (!waveManager.TryGetCellIndex(enemy.cell, out int index)) continue;
+                long damage = HexWaveDamage.Evaluate(waveManager.GetDamageHeight(index), settings);
+                if (damage <= 0) continue;
+                enemy.hp = (int)Math.Max(0, enemy.hp - damage);
+                if (enemy.healthText != null) enemy.healthText.text = $"{enemy.hp} / {enemy.data.maxHealth}";
+                if (enemy.hp == 0) RemoveEnemy(i);
+            }
+        }
+
+        private void RemoveEnemy(int index)
+        {
+            var enemy = movingEnemies[index];
+            Destroy(enemy.view.gameObject);
+            movingEnemies.RemoveAt(index);
+        }
+
+        private bool CanBlockPortalRoute(HexCoordinate cell)
+        {
+            foreach (var portal in portals)
+                if (portal == null || portal.Cell == cell) return false;
+            foreach (var enemy in movingEnemies)
+                if (enemy.cell == cell || enemy.from == cell || enemy.to == cell) return false;
+            alternateRoutes.Clear();
+            FillDistanceField(alternateRoutes, cell);
+            foreach (var portal in portals)
+                if (!alternateRoutes.ContainsKey(portal.Cell)) return false;
+            foreach (var enemy in movingEnemies)
+                if (!alternateRoutes.ContainsKey(enemy.cell) || !alternateRoutes.ContainsKey(enemy.to)) return false;
+            return true;
+        }
+    }
+}

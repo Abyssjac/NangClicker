@@ -8,7 +8,7 @@ namespace NangClicker.HexWave.Editor
     public sealed class HexGridPainterWindow : EditorWindow
     {
         private enum Layer { Structure, Surface }
-        private enum StructureBrush { Select, Floor, Wall, Erase, Height }
+        private enum StructureBrush { Select, Floor, Wall, Erase, Height, Buildable }
         [SerializeField] private HexWaveManager manager;
         [SerializeField] private Layer layer;
         [SerializeField] private StructureBrush structureBrush = StructureBrush.Floor;
@@ -90,7 +90,7 @@ namespace NangClicker.HexWave.Editor
             brushRadius = EditorGUILayout.IntSlider("Radius (hex steps)", brushRadius, 0, 5);
             if (layer == Layer.Structure)
             {
-                structureBrush = (StructureBrush)GUILayout.Toolbar((int)structureBrush, new[] { "Select", "Floor", "Wall", "Erase", "Height" });
+                structureBrush = (StructureBrush)GUILayout.Toolbar((int)structureBrush, new[] { "Select", "Floor", "Wall", "Erase", "Height", "Buildable" });
                 if (structureBrush == StructureBrush.Wall)
                 {
                     wallResponse = (Key_HexBoundaryProfilePP)EditorGUILayout.EnumPopup("Wall response", wallResponse);
@@ -123,7 +123,7 @@ namespace NangClicker.HexWave.Editor
             EditorGUILayout.Space(); EditorGUILayout.LabelField("Selected " + selected, EditorStyles.boldLabel);
             if (cells.TryGetValue(selected, out var cell) && cell != null)
             {
-                EditorGUILayout.LabelField("Role", cell.IsWall ? "Wall" : "Floor");
+                EditorGUILayout.LabelField("Role", cell.IsWall ? "Wall" : cell.IsBuildableFloor ? "Buildable Floor" : "Floor");
                 EditorGUILayout.LabelField("Surface", cell.Surface.ToString());
                 EditorGUILayout.LabelField("Top / depth", cell.WallTopHeight.ToString("0.###") + " / " + cell.ColumnDepth.ToString("0.###"));
                 if (layer == Layer.Structure && structureBrush == StructureBrush.Height && cell.IsWall)
@@ -175,7 +175,8 @@ namespace NangClicker.HexWave.Editor
                 Color fill=exists?(profile!=null?profile.editorColor:new Color(0.25f,0.35f,0.28f)):new Color(0.095f,0.11f,0.14f);
                 var points=HexPoints(p,radius*0.97f);
                 Handles.color=fill; Handles.DrawAAConvexPolygon(points);
-                Handles.color=c==selected?Color.white:exists&&cell.IsFixedBoundary?HexWallVisual.ColorFor(cell.WallResponse.mode):new Color(0.18f,0.21f,0.24f);
+                Handles.color = c == selected ? Color.white : exists && cell.IsBuildableFloor ? new Color(1, 0.77f, 0.36f) :
+                    exists && cell.IsFixedBoundary ? HexWallVisual.ColorFor(cell.WallResponse.mode) : new Color(0.18f, 0.21f, 0.24f);
                 Handles.DrawAAPolyLine(c==selected?3:1,points);
                 if(exists&&cell.IsWall&&radius>13)
                 {
@@ -254,7 +255,11 @@ namespace NangClicker.HexWave.Editor
                 var profile=HexSpellSceneSetup.ResolveProfile(wallResponse); if(profile==null)return;
                 cell.SetWallResponse(profile.Settings); cell.SetWallShape(wallHeight,wallDepth);
             }
-            else cell.SetWall(false);
+            else
+            {
+                cell.SetWall(false);
+                cell.SetBuildableFloor(structureBrush == StructureBrush.Buildable);
+            }
             HexTerrainAuthoring.Apply(cell); geometryChanged=changed=true;
         }
         private void EndStroke()

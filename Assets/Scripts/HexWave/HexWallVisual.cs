@@ -10,6 +10,7 @@ namespace NangClicker.HexWave
     {
         private sealed class Marker { public GameObject root; public LineRenderer outline; public LineRenderer[] edges; public TextMesh symbol; }
         private readonly Dictionary<HexCoordinate, Marker> markers = new Dictionary<HexCoordinate, Marker>();
+        [SerializeField] private bool showPermanentWalls = true;
         private HexWaveManager manager;
         private Material material;
         public static Color ColorFor(HexSpellEdgeMode mode) => mode == HexSpellEdgeMode.Amplify ? new Color(0.85f, 0.15f, 1) :
@@ -27,7 +28,7 @@ namespace NangClicker.HexWave
             for (int i = 0; i < manager.CellCount; i++)
             {
                 var cell = manager.GetCellView(i);
-                if (!manager.IsWaveWall(cell.Coordinate)) continue;
+                if (!manager.IsWaveWall(cell.Coordinate) || (!showPermanentWalls && cell.IsFixedBoundary)) continue;
                 var mode = manager.GetWallResponseMode(cell.Coordinate);
                 if (!markers.TryGetValue(cell.Coordinate, out var mark))
                 {

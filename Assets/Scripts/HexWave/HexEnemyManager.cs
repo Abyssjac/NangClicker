@@ -35,7 +35,7 @@ namespace NangClicker.HexWave
 
     [DefaultExecutionOrder(-50)]
     [DisallowMultipleComponent]
-    public sealed class HexEnemyManager : MonoBehaviour
+    public sealed partial class HexEnemyManager : MonoBehaviour
     {
         private sealed class EnemyStackState
         {
@@ -127,6 +127,7 @@ namespace NangClicker.HexWave
         {
             get
             {
+                if (usePortalWaves) return movingEnemies.Count;
                 int total = 0;
                 foreach (EnemyStackState stack in stacksByCell.Values)
                     total += stack.Count;
@@ -167,6 +168,7 @@ namespace NangClicker.HexWave
                 return;
 
             RebuildDistanceField();
+            if (usePortalWaves) StartPortalWaves();
             PublishSnapshot();
         }
 
@@ -202,6 +204,12 @@ namespace NangClicker.HexWave
 
             if (!navigationReady)
                 return;
+
+            if (usePortalWaves)
+            {
+                TickPortalWaves(Time.fixedDeltaTime);
+                return;
+            }
 
             simulationClock += Time.fixedDeltaTime;
             int processedEvents = 0;
@@ -291,6 +299,11 @@ namespace NangClicker.HexWave
                 }
 
                 FillDistanceField(distanceField, null);
+                if (usePortalWaves)
+                {
+                    navigationReady = true;
+                    return true;
+                }
 
                 for (int i = 0; i < waveManager.CellCount; i++)
                 {
@@ -324,6 +337,7 @@ namespace NangClicker.HexWave
             if (stacksByCell.ContainsKey(cell)) return false;
             if (!isActiveAndEnabled) return true;
             if (!EnsureWaveManager()) return false;
+            if (usePortalWaves) return CanBlockPortalRoute(cell);
             var alternate = new Dictionary<HexCoordinate, int>();
             FillDistanceField(alternate, cell);
             foreach (var occupied in stacksByCell.Keys)
@@ -335,7 +349,8 @@ namespace NangClicker.HexWave
 
         private void FillDistanceField(Dictionary<HexCoordinate, int> field, HexCoordinate? excluded)
         {
-            var queue = new Queue<HexCoordinate>();
+            var queue = routeQueue;
+            queue.Clear();
             field.Add(HexCoordinate.Origin, 0);
             queue.Enqueue(HexCoordinate.Origin);
             while (queue.Count > 0)
@@ -362,6 +377,7 @@ namespace NangClicker.HexWave
         [ContextMenu("Spawn Configured Enemy Wave")]
         public void SpawnConfiguredWaveNow()
         {
+            if (usePortalWaves) return;
             if (!navigationReady)
                 RebuildDistanceField();
 
@@ -375,6 +391,7 @@ namespace NangClicker.HexWave
         [ContextMenu("Advance Enemy Step")]
         public void AdvanceEnemyStepNow()
         {
+            if (usePortalWaves) return;
             if (!navigationReady)
                 RebuildDistanceField();
 
@@ -384,12 +401,14 @@ namespace NangClicker.HexWave
         [ContextMenu("Apply Enemy Hurt Step")]
         public void ApplyHurtStepNow()
         {
-            ApplyWaveDamage();
+            if (usePortalWaves) HurtMovingEnemies();
+            else ApplyWaveDamage();
         }
 
         [ContextMenu("Reset Enemy Simulation")]
         public void ResetEnemySimulation()
         {
+            for (int i = movingEnemies.Count - 1; i >= 0; i--) RemoveEnemy(i);
             stacksByCell.Clear();
             snapshotBuffer.Clear();
             nextStackId = 1;
@@ -398,6 +417,7 @@ namespace NangClicker.HexWave
             catchUpWarningIssued = false;
             ResetRandom();
             ResetClock();
+            if (usePortalWaves && Application.isPlaying) StartPortalWaves();
             TargetPointsChanged?.Invoke(targetPointsRemaining, initialTargetPoints);
             PublishSnapshot();
         }
@@ -580,10 +600,15 @@ namespace NangClicker.HexWave
         private void ResolveGoalArrival(EnemyStackState stack)
         {
             stacksByCell.Remove(stack.Coordinate);
+            RecordGoal(stack.Count, stack.Count);
+        }
+
+        private void RecordGoal(int count, int damage)
+        {
             int previousTargetPoints = targetPointsRemaining;
-            targetPointsRemaining = Mathf.Max(0, targetPointsRemaining - stack.Count);
-            totalReachedCount = SaturatingAdd(totalReachedCount, stack.Count);
-            EnemiesReachedGoal?.Invoke(stack.Count);
+            targetPointsRemaining = Mathf.Max(0, targetPointsRemaining - damage);
+            totalReachedCount = SaturatingAdd(totalReachedCount, count);
+            EnemiesReachedGoal?.Invoke(count);
             TargetPointsChanged?.Invoke(targetPointsRemaining, initialTargetPoints);
 
             if (previousTargetPoints > 0 && targetPointsRemaining == 0)
@@ -609,7 +634,7 @@ namespace NangClicker.HexWave
                 if (!waveManager.TryGetCellIndex(stack.Coordinate, out int cellIndex))
                     continue;
 
-                long scaledDamage = HexWaveDamage.Evaluate(waveManager.GetCurrentHeight(cellIndex), DamageSettings, stack.Count);
+                long scaledDamage = HexWaveDamage.Evaluate(waveManager.GetDamageHeight(cellIndex), DamageSettings, stack.Count);
                 if (scaledDamage <= 0)
                     continue;
                 stack.TotalHealth = (int)Math.Max(0L, stack.TotalHealth - scaledDamage);

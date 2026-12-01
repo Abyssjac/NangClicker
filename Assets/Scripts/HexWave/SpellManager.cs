@@ -13,16 +13,18 @@ namespace NangClicker.HexWave
         [SerializeField] private HexWaveManager waveManager;
         [SerializeField] private Camera inputCamera;
         [SerializeField] private HexSpellPreviewRenderer preview;
-        [SerializeField] private bool showRangePreview;
+        [SerializeField] private bool showRangePreview = true;
+        [SerializeField, Range(0, 32)] private int maxCastDistance = 4;
+        private HexSpellReleaseVisual releaseVisual;
         [SerializeField] private ChantVisualController chantVisuals;
         [Min(0)] [SerializeField] private float defaultCooldownSeconds = 3f;
         [Tooltip("Optional duration by slot index. Negative or missing entries use the default.")]
-        [SerializeField] private float[] slotCooldownOverrides = System.Array.Empty<float>();
+        [SerializeField] private float[] slotCooldownOverrides = { 1f, 5f, 5f };
 
         private double[] cooldownEnds = System.Array.Empty<double>();
         private int castingSlot = -1;
         private bool wasShowingRangePreview;
-        [SerializeField] private Key_HexSpellPP[] slots = { Key_HexSpellPP.Line, Key_HexSpellPP.ChargedTriangle, Key_HexSpellPP.ResonanceCage };
+        [SerializeField] private Key_HexSpellPP[] slots = { Key_HexSpellPP.CommonAttack, Key_HexSpellPP.CircleAttack, Key_HexSpellPP.ArcAttack };
         [SerializeField] private int selectedSlot;
         [SerializeField] private HexSpellDirectionMode directionMode = HexSpellDirectionMode.PlayerToTarget;
         [SerializeField] private LayerMask terrainQueryMask = ~0;
@@ -31,6 +33,7 @@ namespace NangClicker.HexWave
         [Range(0, 5), SerializeField] private int direction;
         [SerializeField] private float strengthMultiplier = 1;
         private HexSpellDatabase database;
+        private HexBuildManager building;
         private HexSpellWave activeCast;
         private HexSpellProperty chargingSpell;
         private float chargingMultiplier;
@@ -71,6 +74,8 @@ namespace NangClicker.HexWave
             if (inputCamera == null) inputCamera = Camera.main;
             if (preview == null) preview = GetComponent<HexSpellPreviewRenderer>();
             if (chantVisuals == null) chantVisuals = GetComponent<ChantVisualController>();
+            building = GetComponent<HexBuildManager>();
+            releaseVisual = GetComponent<HexSpellReleaseVisual>();
         }
         public HexSpellProperty GetSpell(int slot)
         {
@@ -114,6 +119,55 @@ namespace NangClicker.HexWave
             if (TryPlayer(out _, out var playerCell)) lastAutoDirection = QuantizeDirection(playerCell.Coordinate, target, lastAutoDirection);
             return lastAutoDirection;
         }
+        public int MaxCastDistance => maxCastDistance;
+
+        public bool TryResolveAim(HexCoordinate requested, out HexCoordinate anchor, out int aim)
+        {
+            anchor = requested;
+            aim = direction;
+            if (!requested.IsValid || !TryPlayer(out _, out var playerCell)) return false;
+            aim = AimDirection(requested);
+            int range = Mathf.Clamp(maxCastDistance, 0, 32);
+            var player = playerCell.Coordinate;
+            int distance = player.DistanceTo(requested);
+            if (distance <= range) return true;
+            if (range == 0) { anchor = player; return true; }
+            var start = player.ToLocalPosition(1);
+            var projected = start + (requested.ToLocalPosition(1) - start) * ((float)range / distance);
+            var rounded = HexCoordinate.FromLocalPosition(projected, 1);
+            if (rounded.DistanceTo(player) <= range) { anchor = rounded; return true; }
+
+            float best = float.PositiveInfinity;
+            for (int a = -range; a <= range; a++)
+                for (int b = -range; b <= range; b++)
+                {
+                    var offset = HexCoordinate.FromAxial(a, b);
+                    if (offset.DistanceTo(HexCoordinate.Origin) != range) continue;
+                    var candidate = player + offset;
+                    float error = (candidate.ToLocalPosition(1) - projected).sqrMagnitude;
+                    if (error >= best) continue;
+                    best = error;
+                    anchor = candidate;
+                }
+            return true;
+        }
+
+        private bool TryGetPointerTarget(out HexCoordinate target)
+        {
+            target = default;
+            var ray = inputCamera.ScreenPointToRay(Input.mousePosition);
+            if (waveManager.TryRaycastCell(ray, out var hit, out _, 1000, terrainQueryMask.value))
+            {
+                target = hit.Coordinate;
+                return true;
+            }
+            var root = waveManager.CellsRoot;
+            var plane = new Plane(root.up, root.TransformPoint(Vector3.up * HexColumnMeshBuilder.TopDatum));
+            if (!plane.Raycast(ray, out float distance)) return false;
+            target = HexCoordinate.FromLocalPosition(root.InverseTransformPoint(ray.GetPoint(distance)), waveManager.Spacing);
+            return true;
+        }
+
         private void ReleaseMovementLock()
         {
             if (lockedPlayer != null) lockedPlayer.ReleaseMovementLock(this);
@@ -123,7 +177,7 @@ namespace NangClicker.HexWave
         {
             if (activeCast != null || waveManager == null || GetCooldownRemaining(selectedSlot) > 0) return false;
             if (!TryPlayer(out var player, out _)) return false;
-            int castDirection = AimDirection(origin);
+            if (!TryResolveAim(origin, out origin, out int castDirection)) return false;
             chargingSpell = SelectedSpell; chargingMultiplier = strengthMultiplier;
             activeCast = waveManager.BeginSpell(chargingSpell, origin, castDirection, chargingMultiplier);
             if (activeCast != null)
@@ -131,8 +185,9 @@ namespace NangClicker.HexWave
                 castingSlot = selectedSlot;
                 lockedPlayer = player;
                 player.AcquireMovementLock(this);
+                releaseVisual?.Track(activeCast);
                 BeginMagicCircles();
-                if (chantVisuals != null && chantVisuals.isActiveAndEnabled) chantVisuals.Begin(activeCast, waveManager, player.GetComponent<HexPlayerMotor>());
+                if (chantVisuals != null && chantVisuals.isActiveAndEnabled) chantVisuals.Begin(activeCast, chargingSpell, waveManager, player.GetComponent<HexPlayerMotor>());
             }
             return activeCast != null;
         }
@@ -156,7 +211,11 @@ namespace NangClicker.HexWave
             {
                 StartCooldown(castingSlot);
                 EndMagicCircles(released);
-                if (chantVisuals != null) chantVisuals.End();
+                if (chantVisuals != null)
+                {
+                    if (released) chantVisuals.PlayRelease();
+                    chantVisuals.End();
+                }
             }
             ReleaseMovementLock();
             activeCast = null;
@@ -167,6 +226,7 @@ namespace NangClicker.HexWave
 
         private void Update()
         {
+            if (building != null && building.BuildMode) return;
             if (!showRangePreview && preview != null && wasShowingRangePreview) preview.Hide();
             wasShowingRangePreview = showRangePreview;
             if (activeCast != null && activeCast.Phase != HexCastPhase.Charging && activeCast.Phase != HexCastPhase.Ready)
@@ -178,7 +238,7 @@ namespace NangClicker.HexWave
             if (locked) { CancelCurrent(); return; }
             for (int i = 0; i < Mathf.Min(slots.Length, 9); i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i)) || Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1 + i))) SelectSlot(i);
-            if (Input.GetKeyDown(KeyCode.R) && !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt) &&
+            if (Input.GetKeyDown(building != null ? KeyCode.E : KeyCode.R) && !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt) &&
                 !Input.GetKey(KeyCode.LeftControl) && !Input.GetKey(KeyCode.RightControl)) RotateDirection();
             if (activeCast != null)
             {
@@ -194,13 +254,10 @@ namespace NangClicker.HexWave
             if (spell == null || EventSystem.current != null && EventSystem.current.IsPointerOverGameObject() ||
                 HexSpellTestUI.IsPointerOverPanel(Input.mousePosition) || !inputCamera.pixelRect.Contains(Input.mousePosition))
             { if (preview != null) preview.Hide(); return; }
-            var ray = inputCamera.ScreenPointToRay(Input.mousePosition);
-            if (!waveManager.TryRaycastCell(ray, out var cell, out _, 1000, terrainQueryMask.value))
+            if (!TryGetPointerTarget(out var rawTarget) || !TryResolveAim(rawTarget, out var anchor, out int aim))
             { if (preview != null) preview.Hide(); return; }
-            if (cell == null || !waveManager.TryGetCell(cell.Coordinate, out var owned) || cell != owned)
-            { if (preview != null) preview.Hide(); return; }
-            if (showRangePreview && preview != null) preview.Show(waveManager, spell, cell.Coordinate, AimDirection(cell.Coordinate), strengthMultiplier);
-            if (Input.GetMouseButtonDown(0)) BeginAt(cell.Coordinate);
+            if (showRangePreview && preview != null) preview.Show(waveManager, spell, anchor, aim, strengthMultiplier);
+            if (Input.GetMouseButtonDown(0)) BeginAt(rawTarget);
         }
         private void OnApplicationFocus(bool focused) { if (!focused) CancelCurrent(); }
         private void OnDisable() => CancelCurrent();
@@ -239,7 +296,7 @@ namespace NangClicker.HexWave
             chargingCircles.Clear();
         }
 
-        private static bool EditingText()
+        internal static bool EditingText()
         {
             var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             return selected != null && (selected.GetComponent<UnityEngine.UI.InputField>() != null || selected.GetComponent<TMPro.TMP_InputField>() != null);
