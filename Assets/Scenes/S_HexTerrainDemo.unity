@@ -25994,11 +25994,7 @@ MonoBehaviour:
   lineOffset: {x: 0, y: 50}
   footCircleStyle: {fileID: 11400000, guid: 79ccb57e1d5c3764eb76be678392100c, type: 2}
   audioManager: {fileID: 1057721104}
-  chantCue: {fileID: 11400000, guid: 5987a2a40a7554f43aef7c6f58336cad, type: 2}
-  shortChantCue: {fileID: 0}
-  readyCue: {fileID: 0}
-  releaseCue: {fileID: 0}
-  shortChantMaximum: 5.4
+  audioProfile: 1
   chantFont: {fileID: 0}
   phrases:
   - By stone and root, rise.

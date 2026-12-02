@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: MagicCircleStyle_StackedRound
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.MagicCircleStyle
   material: {fileID: 2100000, guid: 9624e340921565b4c986c6ae8b17789a, type: 2}
+  chargeParticles: {fileID: 804776813082844974, guid: caa0ec107cea3f548adf17f311663362, type: 3}
   layers:
   - sprite: {fileID: 21300000, guid: a6888650578b8c2419bc9683085f1668, type: 3}
     localPosition: {x: 0, y: 0.02, z: 0}

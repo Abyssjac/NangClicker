@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91dc78018397392468e9f13e087f4886, type: 3}
+  m_Name: HexSpellSfxDB_main
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexSpellSfxDatabase
+  entries:
+  - {fileID: 11400000, guid: d74e3fe35a6dbf743b2dbc87f386f62a, type: 2}
+  - {fileID: 11400000, guid: 5c82186ede36f534da7fff2e36b4074e, type: 2}
+  - {fileID: 11400000, guid: aa8df5c2bf4887240a09b46a58603457, type: 2}
+  - {fileID: 11400000, guid: 2a479502d535bd546bb6646ca485931f, type: 2}
+  scanFolder: A_Systems/HexSpellSystem/AllSOs/HexSpellSfxSOs

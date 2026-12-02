@@ -1,4 +1,3 @@
-using Abyss.Audio;
 using JackyUtility;
 using UnityEngine;
 
@@ -15,7 +14,6 @@ namespace NangClicker.HexWave
         public HexBuildableKind kind;
         public Color color = Color.white;
         [Min(0.1f)] public float chargeDuration = 4;
-        public SfxCue chantCue;
         [Min(0.01f)] public float height = 0.8f;
         [Tooltip("Zero keeps this structure until the level restarts.")]
         [Min(0)] public float holdSeconds;

@@ -30,6 +30,7 @@ namespace NangClicker.HexWave
     public sealed class MagicCircleStyle : ScriptableObject
     {
         public Material material;
+        public ParticleSystem chargeParticles;
         public List<MagicCircleLayer> layers = new List<MagicCircleLayer>();
         [Min(0)] public float readyPulseHz = 1.5f;
         [Min(0)] public float releaseFlash = 1.5f;

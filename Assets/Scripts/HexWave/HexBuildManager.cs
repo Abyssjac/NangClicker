@@ -157,13 +157,14 @@ namespace NangClicker.HexWave
             elapsed = 0;
             lockedPlayer = player;
             player.AcquireMovementLock(this);
-            chant?.BeginBuildingChant(buildable, map, player.GetComponent<HexPlayerMotor>());
+            chant?.BeginBuildingChant(map, player.GetComponent<HexPlayerMotor>());
         }
 
         private void Finish(bool commit)
         {
             if (pending == null) return;
-            if (commit && map.PlaceStructure(pendingCell, pending, pendingDirection))
+            bool built = commit && map.PlaceStructure(pendingCell, pending, pendingDirection);
+            if (built)
             {
                 structures.Add(new Structure
                 {
@@ -176,7 +177,7 @@ namespace NangClicker.HexWave
             pending = null;
             if (lockedPlayer != null) lockedPlayer.ReleaseMovementLock(this);
             lockedPlayer = null;
-            chant?.End();
+            chant?.Finish(built);
             HidePreview();
         }
 

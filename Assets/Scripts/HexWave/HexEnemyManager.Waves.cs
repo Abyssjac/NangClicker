@@ -20,7 +20,6 @@ namespace NangClicker.HexWave
         {
             public HexEnemyProperty data;
             public Transform view;
-            public SpriteRenderer sprite;
             public int hp;
             public TMP_Text healthText;
             public HexCoordinate from, to, cell;
@@ -202,7 +201,7 @@ namespace NangClicker.HexWave
             instance.transform.position = position + Vector3.up * 0.025f;
             var healthText = CreateHealthText(instance.transform, data);
             movingEnemies.Add(new MovingEnemy
-            { data = data, hp = data.maxHealth, healthText = healthText, from = cell, to = cell, cell = cell, position = position, previousPosition = position, view = instance.transform, sprite = sprite });
+            { data = data, hp = data.maxHealth, healthText = healthText, from = cell, to = cell, cell = cell, position = position, previousPosition = position, view = instance.transform });
         }
 
         private TMP_Text CreateHealthText(Transform parent, HexEnemyProperty data)
@@ -299,7 +298,6 @@ namespace NangClicker.HexWave
                 Vector3 position = Vector3.Lerp(enemy.previousPosition, enemy.position, blend);
                 position.y = Mathf.Lerp(a.y, b.y, enemy.fraction) + 0.025f;
                 enemy.view.position = position;
-                enemy.sprite.color = Color.Lerp(new Color(1, 0.62f, 0.54f), Color.white, (float)enemy.hp / enemy.data.maxHealth);
             }
         }
 

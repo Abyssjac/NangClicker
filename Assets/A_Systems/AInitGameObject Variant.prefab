@@ -54,7 +54,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6961653617491484666, guid: 6d2e17855d1197545a326b1e823073f3, type: 3}
       propertyPath: allDatabases.Array.size
-      value: 6
+      value: 8
       objectReference: {fileID: 0}
     - target: {fileID: 6961653617491484666, guid: 6d2e17855d1197545a326b1e823073f3, type: 3}
       propertyPath: 'allDatabases.Array.data[0]'
@@ -80,6 +80,14 @@ PrefabInstance:
       propertyPath: 'allDatabases.Array.data[5]'
       value:
       objectReference: {fileID: 11400000, guid: f872738f2a292d34c93f91ab625af578, type: 2}
+    - target: {fileID: 6961653617491484666, guid: 6d2e17855d1197545a326b1e823073f3, type: 3}
+      propertyPath: 'allDatabases.Array.data[6]'
+      value:
+      objectReference: {fileID: 11400000, guid: 7f95dcb03c40f884590b8549292be6e5, type: 2}
+    - target: {fileID: 6961653617491484666, guid: 6d2e17855d1197545a326b1e823073f3, type: 3}
+      propertyPath: 'allDatabases.Array.data[7]'
+      value:
+      objectReference: {fileID: 11400000, guid: df25feaa9c0c2ee42b2a659aa2e03e0d, type: 2}
     m_RemovedComponents:
     - {fileID: 7292739574960922526, guid: 6d2e17855d1197545a326b1e823073f3, type: 3}
     m_RemovedGameObjects: []

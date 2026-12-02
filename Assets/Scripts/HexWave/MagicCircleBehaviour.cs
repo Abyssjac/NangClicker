@@ -34,6 +34,9 @@ namespace NangClicker.HexWave
         private float exitFlash;
         private bool ready;
         private bool exiting;
+        private ParticleSystem chargeParticles;
+        private float particleRate;
+        private Color particleTint;
 
         internal void Initialize(MagicCircleStyle circleStyle, HexWaveManager terrain, MagicCircleLayout.Placement placement, int direction)
         {
@@ -66,6 +69,23 @@ namespace NangClicker.HexWave
                 });
             }
             UpdatePose();
+            if (style.chargeParticles != null && style.layers.Count > 0)
+            {
+                float diameter = 0;
+                foreach (var layer in style.layers)
+                {
+                    if (layer == null || layer.sprite == null || layer.scale <= diameter) continue;
+                    diameter = layer.scale;
+                    particleTint = layer.tint;
+                }
+                chargeParticles = Instantiate(style.chargeParticles, transform.position, terrain.CellsRoot.rotation, transform.parent);
+                chargeParticles.transform.localScale = Vector3.one;
+                var shape = chargeParticles.shape;
+                shape.radius = size * diameter * 0.5f;
+                particleRate = Mathf.Clamp(20 * Mathf.Sqrt(Mathf.Max(0.1f, shape.radius) / 0.5f), 14, 56);
+                UpdateChargeParticles();
+                chargeParticles.Play(true);
+            }
         }
 
         internal void InitializeForPlayer(MagicCircleStyle circleStyle, HexWaveManager terrain, HexPlayerMotor player)
@@ -84,6 +104,7 @@ namespace NangClicker.HexWave
         internal void End(bool released)
         {
             if (exiting) return;
+            StopChargeParticles(released);
             // Evaluate the most recent progress before fading, including release on the first READY frame.
             EvaluateCharge();
             if (!layers.Exists(layer => layer.Opacity > 0.001f))
@@ -124,6 +145,42 @@ namespace NangClicker.HexWave
             if (ready) readySeconds += Time.deltaTime;
             EvaluateCharge();
             DrawLayers(1, 1, Time.deltaTime);
+            UpdateChargeParticles();
+        }
+
+        private void UpdateChargeParticles()
+        {
+            if (chargeParticles == null) return;
+            chargeParticles.transform.SetPositionAndRotation(transform.position, map.CellsRoot.rotation);
+            float formation = progress < appearAt ? 0 : Mathf.InverseLerp(appearAt, 1, progress);
+            if (ready) formation = 1;
+            var emission = chargeParticles.emission;
+            emission.rateOverTime = progress < appearAt ? 0 : particleRate * Mathf.Lerp(0.2f, 1, formation);
+            var main = chargeParticles.main;
+            Color color = Color.Lerp(particleTint, Color.white, 0.55f) * 2f;
+            color.a = Mathf.Lerp(0.25f, 0.80f, formation);
+            main.startColor = color;
+        }
+
+        private void StopChargeParticles(bool released)
+        {
+            if (chargeParticles == null) return;
+            chargeParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            if (!released)
+            {
+                var particles = new ParticleSystem.Particle[chargeParticles.particleCount];
+                int count = chargeParticles.GetParticles(particles);
+                for (int i = 0; i < count; i++)
+                    particles[i].remainingLifetime = Mathf.Min(particles[i].remainingLifetime, style.cancelSeconds);
+                chargeParticles.SetParticles(particles, count);
+            }
+            Destroy(chargeParticles.gameObject, released ? 2.2f : style.cancelSeconds);
+            chargeParticles = null;
+        }
+
+        private void OnDestroy()
+        {
+            if (chargeParticles != null) Destroy(chargeParticles.gameObject);
         }
 
         private bool UpdatePose()

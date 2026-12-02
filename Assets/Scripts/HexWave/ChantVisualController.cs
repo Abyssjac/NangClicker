@@ -1,4 +1,5 @@
 using Abyss.Audio;
+using JackyUtility;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -15,11 +16,11 @@ namespace NangClicker.HexWave
         [SerializeField] private Vector2 lineOffset = new Vector2(0, 50);
         [SerializeField] private MagicCircleStyle footCircleStyle;
         [SerializeField] private AudioManager audioManager;
-        [SerializeField] private SfxCue chantCue;
-        [SerializeField] private SfxCue shortChantCue;
-        [SerializeField] private SfxCue readyCue;
-        [SerializeField] private SfxCue releaseCue;
-        [SerializeField, Min(0)] private float shortChantMaximum = 5.4f;
+        [SerializeField] private Key_HexCastAudioPP audioProfile = Key_HexCastAudioPP.Default;
+        private HexCastAudioDatabase audioDatabase;
+        private HexSpellSfxDatabase sfxDatabase;
+        private HexCastAudioProperty currentAudio;
+        private bool sessionOpen;
         [SerializeField] private TMP_FontAsset chantFont;
         [SerializeField] private string[] phrases =
         {
@@ -56,18 +57,20 @@ namespace NangClicker.HexWave
             lastLit = -1;
         }
 
-        internal void Begin(HexSpellWave cast, HexSpellProperty spell, HexWaveManager terrain, HexPlayerMotor player)
+        internal void Begin(HexSpellWave cast, HexWaveManager terrain, HexPlayerMotor player)
         {
-            BeginChant(terrain, player, cast.ChargeDuration, spell.chantCue, null);
+            BeginChant(terrain, player, null);
             session = cast;
         }
 
-        internal void BeginBuildingChant(HexBuildableProperty structure, HexWaveManager terrain, HexPlayerMotor player) =>
-            BeginChant(terrain, player, structure.chargeDuration, structure.chantCue, "By stone and root, take form.");
+        internal void BeginBuildingChant(HexWaveManager terrain, HexPlayerMotor player) =>
+            BeginChant(terrain, player, "By stone and root, take form.");
 
-        private void BeginChant(HexWaveManager terrain, HexPlayerMotor player, float duration, SfxCue overrideCue, string text)
+        private void BeginChant(HexWaveManager terrain, HexPlayerMotor player, string text)
         {
             End();
+            ResolveAudio();
+            sessionOpen = true;
             endedChant = false;
             phrase = text ?? (phrases != null && phrases.Length > 0 ? phrases[Random.Range(0, phrases.Length)] : null);
             if (string.IsNullOrWhiteSpace(phrase)) phrase = "By stone and root, rise.";
@@ -82,10 +85,7 @@ namespace NangClicker.HexWave
                 footCircle.InitializeForPlayer(footCircleStyle, terrain, player);
             }
 
-            var cue = overrideCue != null ? overrideCue :
-                duration <= shortChantMaximum && shortChantCue != null ? shortChantCue : chantCue;
-            if (audioManager != null && cue != null)
-                audioHandle = audioManager.PlaySfx(cue);
+            if (currentAudio != null) audioHandle = Play(currentAudio.chargeLoop);
             RefreshLine(0);
         }
 
@@ -95,13 +95,14 @@ namespace NangClicker.HexWave
             if (session.Phase == HexCastPhase.Charging || session.Phase == HexCastPhase.Ready)
                 UpdateProgress(session.ChargeProgress);
             else
-                End();
+                Finish(session.Phase == HexCastPhase.Released);
         }
 
         internal void UpdateBuildingChant(float progress) => UpdateProgress(progress);
 
         private void UpdateProgress(float progress)
         {
+            if (!sessionOpen) return;
             if (progress < 1)
             {
                 RefreshLine(progress);
@@ -111,8 +112,10 @@ namespace NangClicker.HexWave
 
             if (!endedChant)
             {
-                StopChant();
-                if (audioManager != null && readyCue != null) audioManager.PlaySfx(readyCue);
+                endedChant = true;
+                StopLoop();
+                if (footCircle != null) footCircle.SetCharge(1, true);
+                if (currentAudio != null) Play(currentAudio.ready);
                 RefreshLine(1);
                 readyUntil = Time.unscaledTime + 0.9f;
                 if (ready != null) ready.text = "READY";
@@ -120,30 +123,55 @@ namespace NangClicker.HexWave
             if (ready != null && Time.unscaledTime >= readyUntil) ready.text = "";
         }
 
-        internal void PlayRelease()
+        private void ResolveAudio()
         {
-            if (audioManager != null && releaseCue != null) audioManager.PlaySfx(releaseCue);
+            var registry = PropertyDatabaseManager.Instance;
+            if (registry == null) return;
+            if (audioDatabase == null) audioDatabase = registry.GetDatabase<HexCastAudioDatabase>();
+            if (sfxDatabase == null) sfxDatabase = registry.GetDatabase<HexSpellSfxDatabase>();
+            currentAudio = audioDatabase != null ? audioDatabase.GetByEnum(audioProfile) : null;
+        }
+
+        private SfxHandle Play(Key_HexSpellSfxPP key)
+        {
+            if (audioManager == null || sfxDatabase == null || key == Key_HexSpellSfxPP.None) return default;
+            var sound = sfxDatabase.GetByEnum(key);
+            return sound != null && sound.cue != null ? audioManager.PlaySfx(sound.cue) : default;
+        }
+
+        internal void Finish(bool released)
+        {
+            if (!sessionOpen) return;
+            sessionOpen = false;
+            StopLoop();
+            if (currentAudio != null) Play(released ? currentAudio.release : currentAudio.cancel);
+            ClearVisuals(released);
         }
 
         internal void End()
         {
-            StopChant();
-            session = null;
-            if (line != null) line.text = "";
-            if (ready != null) ready.text = "";
+            sessionOpen = false;
+            StopLoop();
+            ClearVisuals(false);
         }
 
-        private void StopChant()
+        private void StopLoop()
+        {
+            audioHandle.Stop(currentAudio != null ? currentAudio.loopFadeSeconds : 0.14f);
+            audioHandle = default;
+        }
+
+        private void ClearVisuals(bool released)
         {
             endedChant = true;
-            audioHandle.Stop(0.14f);
-            audioHandle = default;
+            session = null;
             if (footCircle != null)
             {
-                footCircle.gameObject.SetActive(false);
-                Destroy(footCircle.gameObject);
+                footCircle.End(released);
                 footCircle = null;
             }
+            if (line != null) line.text = "";
+            if (ready != null) ready.text = "";
             SetPortrait(false);
         }
 

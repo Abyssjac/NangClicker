@@ -187,7 +187,7 @@ namespace NangClicker.HexWave
                 player.AcquireMovementLock(this);
                 releaseVisual?.Track(activeCast);
                 BeginMagicCircles();
-                if (chantVisuals != null && chantVisuals.isActiveAndEnabled) chantVisuals.Begin(activeCast, chargingSpell, waveManager, player.GetComponent<HexPlayerMotor>());
+                if (chantVisuals != null && chantVisuals.isActiveAndEnabled) chantVisuals.Begin(activeCast, waveManager, player.GetComponent<HexPlayerMotor>());
             }
             return activeCast != null;
         }
@@ -213,8 +213,7 @@ namespace NangClicker.HexWave
                 EndMagicCircles(released);
                 if (chantVisuals != null)
                 {
-                    if (released) chantVisuals.PlayRelease();
-                    chantVisuals.End();
+                    chantVisuals.Finish(released);
                 }
             }
             ReleaseMovementLock();

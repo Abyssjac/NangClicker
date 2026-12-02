@@ -1,5 +1,4 @@
 using System;
-using Abyss.Audio;
 using System.Collections.Generic;
 using JackyUtility;
 using UnityEngine;
@@ -56,7 +55,6 @@ namespace NangClicker.HexWave
         public MagicCircleLayout magicCircleLayout = new MagicCircleLayout();
         [Header("Wave Settings")]
         [Tooltip("Multiplies signed event impulses and target heights.")] public float strength = 1;
-        public SfxCue chantCue;
         [Min(MinimumChargeDuration)] public float chargeDuration = 4f;
         private void OnValidate() => chargeDuration = Mathf.Max(MinimumChargeDuration, chargeDuration);
         [Tooltip("Starts on mouse release, not mouse down. Walls affect every wave.")]
