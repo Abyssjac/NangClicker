@@ -1,0 +1,209 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 31a7c0c7969eeee40bd4fef6e2aa3387, type: 3}
+  m_Name: HexTurretWavePP_Pulse
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexTurretWaveProperty
+  enumKey: 1
+  stringKey: 
+  region:
+  - a: -4
+    b: 0
+    c: 4
+  - a: -4
+    b: 1
+    c: 3
+  - a: -4
+    b: 2
+    c: 2
+  - a: -4
+    b: 3
+    c: 1
+  - a: -4
+    b: 4
+    c: 0
+  - a: -3
+    b: -1
+    c: 4
+  - a: -3
+    b: 0
+    c: 3
+  - a: -3
+    b: 1
+    c: 2
+  - a: -3
+    b: 2
+    c: 1
+  - a: -3
+    b: 3
+    c: 0
+  - a: -3
+    b: 4
+    c: -1
+  - a: -2
+    b: -2
+    c: 4
+  - a: -2
+    b: -1
+    c: 3
+  - a: -2
+    b: 0
+    c: 2
+  - a: -2
+    b: 1
+    c: 1
+  - a: -2
+    b: 2
+    c: 0
+  - a: -2
+    b: 3
+    c: -1
+  - a: -2
+    b: 4
+    c: -2
+  - a: -1
+    b: -3
+    c: 4
+  - a: -1
+    b: -2
+    c: 3
+  - a: -1
+    b: -1
+    c: 2
+  - a: -1
+    b: 0
+    c: 1
+  - a: -1
+    b: 1
+    c: 0
+  - a: -1
+    b: 2
+    c: -1
+  - a: -1
+    b: 3
+    c: -2
+  - a: -1
+    b: 4
+    c: -3
+  - a: 0
+    b: -4
+    c: 4
+  - a: 0
+    b: -3
+    c: 3
+  - a: 0
+    b: -2
+    c: 2
+  - a: 0
+    b: -1
+    c: 1
+  - a: 0
+    b: 0
+    c: 0
+  - a: 0
+    b: 1
+    c: -1
+  - a: 0
+    b: 2
+    c: -2
+  - a: 0
+    b: 3
+    c: -3
+  - a: 0
+    b: 4
+    c: -4
+  - a: 1
+    b: -4
+    c: 3
+  - a: 1
+    b: -3
+    c: 2
+  - a: 1
+    b: -2
+    c: 1
+  - a: 1
+    b: -1
+    c: 0
+  - a: 1
+    b: 0
+    c: -1
+  - a: 1
+    b: 1
+    c: -2
+  - a: 1
+    b: 2
+    c: -3
+  - a: 1
+    b: 3
+    c: -4
+  - a: 2
+    b: -4
+    c: 2
+  - a: 2
+    b: -3
+    c: 1
+  - a: 2
+    b: -2
+    c: 0
+  - a: 2
+    b: -1
+    c: -1
+  - a: 2
+    b: 0
+    c: -2
+  - a: 2
+    b: 1
+    c: -3
+  - a: 2
+    b: 2
+    c: -4
+  - a: 3
+    b: -4
+    c: 1
+  - a: 3
+    b: -3
+    c: 0
+  - a: 3
+    b: -2
+    c: -1
+  - a: 3
+    b: -1
+    c: -2
+  - a: 3
+    b: 0
+    c: -3
+  - a: 3
+    b: 1
+    c: -4
+  - a: 4
+    b: -4
+    c: 0
+  - a: 4
+    b: -3
+    c: -1
+  - a: 4
+    b: -2
+    c: -2
+  - a: 4
+    b: -1
+    c: -3
+  - a: 4
+    b: 0
+    c: -4
+  seeds:
+  - offset:
+      a: 0
+      b: 0
+      c: 0
+    delay: 0
+    energyWeight: 1
+  edgeDamping: 0.35
+  absorptionWidth: 1

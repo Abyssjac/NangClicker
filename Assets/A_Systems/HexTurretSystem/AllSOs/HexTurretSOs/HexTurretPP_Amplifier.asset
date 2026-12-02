@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec98935cf6acd3149943859dc9ff87aa, type: 3}
+  m_Name: HexTurretPP_Amplifier
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexTurretProperty
+  enumKey: 1
+  stringKey: 
+  displayName: Amplifier
+  kind: 0
+  color: {r: 0.95, g: 0.83087003, b: 0.32299998, a: 1}
+  inputs: 04000000
+  outputs: 01000000
+  outputWeights:
+  - 1
+  uses: 3
+  cooldownSeconds: 5
+  triggerHeight: 0.008
+  rearmRatio: 0.3
+  rearmSeconds: 0.08
+  captureSeconds: 0.4
+  outputDelay: 0.035
+  energyGain: 64
+  mergeWindow: 4
+  collectCount: 3
+  wave: 1

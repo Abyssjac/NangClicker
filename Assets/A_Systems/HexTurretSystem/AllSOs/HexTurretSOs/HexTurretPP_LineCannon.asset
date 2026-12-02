@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec98935cf6acd3149943859dc9ff87aa, type: 3}
+  m_Name: HexTurretPP_LineCannon
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexTurretProperty
+  enumKey: 6
+  stringKey: 
+  displayName: LineCannon
+  kind: 5
+  color: {r: 0.86222035, g: 0.32299998, b: 0.95, a: 1}
+  inputs: 04000000
+  outputs: 01000000
+  outputWeights:
+  - 1
+  uses: 3
+  cooldownSeconds: 5
+  triggerHeight: 0.008
+  rearmRatio: 0.3
+  rearmSeconds: 0.08
+  captureSeconds: 0.4
+  outputDelay: 0.035
+  energyGain: 256
+  mergeWindow: 4
+  collectCount: 3
+  wave: 2

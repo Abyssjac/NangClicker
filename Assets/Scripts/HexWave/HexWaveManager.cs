@@ -35,6 +35,8 @@ namespace NangClicker.HexWave
         private HexWaveWorld world;
         private HexBoundaryProfileDatabase profileDatabase;
         private HexTerrainSurfaceDatabase surfaceDatabase;
+        private HexTurretDatabase turretDatabase;
+        private HexTurretWaveDatabase turretWaveDatabase;
         private RaycastHit[] terrainHits = new RaycastHit[32];
         private bool initialized;
         private int topologyVersion;
@@ -59,9 +61,24 @@ namespace NangClicker.HexWave
         private int observedTerrainVersion;
         private HexEnemyManager enemies;
 
+        public HexTurretProperty GetTurret(Key_HexTurretPP key)
+        {
+            if (turretDatabase == null && PropertyDatabaseManager.Instance != null)
+                turretDatabase = PropertyDatabaseManager.Instance.GetDatabase<HexTurretDatabase>();
+            return turretDatabase != null ? turretDatabase.GetByEnum(key) : null;
+        }
+
+        public HexTurretWaveProperty GetTurretWave(Key_HexTurretWavePP key)
+        {
+            if (turretWaveDatabase == null && PropertyDatabaseManager.Instance != null)
+                turretWaveDatabase = PropertyDatabaseManager.Instance.GetDatabase<HexTurretWaveDatabase>();
+            return turretWaveDatabase != null ? turretWaveDatabase.GetByEnum(key) : null;
+        }
+
         public bool IsRaisedTerrain(HexCoordinate cell) => world != null && world.IsRaisedTerrain(cell);
         public float GetTerrainHeight(HexCoordinate cell) => world?.TerrainHeight(cell) ?? 0;
         public bool LowerTerrain(HexCoordinate cell) => world != null && world.LowerTerrain(cell);
+        public void ClearWaves() { world?.ClearWaves(); RefreshSnapshot(); }
         public bool IsNavigationBlocked(int index) => index < 0 || index >= cells.Length ||
             IsFixedBoundary(index) || IsRaisedTerrain(cells[index].Coordinate);
 
@@ -69,6 +86,7 @@ namespace NangClicker.HexWave
         public int NavigationVersion => world?.TerrainVersion ?? 0;
         public bool CanRaiseTerrainAt(HexCoordinate cell)
         {
+            if (HexSandboxController.IsTargetOccupied(cell)) return false;
             if (cell == HexCoordinate.Origin || !TryGetCell(cell, out var tile) || !IsMovable(cell) ||
                 explicitTerrainRoles && !tile.IsBuildableFloor) return false;
             var player = PlayerManager.Instance != null ? PlayerManager.Instance.ActivePlayer : null;
@@ -229,7 +247,7 @@ namespace NangClicker.HexWave
                 if (!Application.isPlaying || !initialized) cells[i].CaptureBaseLocalPosition();
                 cells[i].SetRuntimeBinding(i, boundary); cells[i].ApplyHeight(0);
             }
-            world = new HexWaveWorld(BaseMovable, SceneSource, GetBoundaryProfile, CanRaiseTerrainAt);
+            world = new HexWaveWorld(BaseMovable, SceneSource, GetBoundaryProfile, CanRaiseTerrainAt, GetTurret, GetTurretWave);
             observedTerrainVersion = world.TerrainVersion;
             initialized = true; topologyVersion++; TopologyRebuilt?.Invoke(this); return true;
         }

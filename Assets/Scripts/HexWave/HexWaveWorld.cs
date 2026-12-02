@@ -40,6 +40,9 @@ namespace NangClicker.HexWave
         private readonly HexBoundarySource fixedBoundary = new HexBoundarySource(HexBoundarySettings.Fixed);
         private long nextOrder;
         private int relayWallCount;
+        public HexTurretWorld Turrets { get; }
+        public string SimulationFault { get; private set; }
+        public bool HasFault => SimulationFault != null;
         public double Time { get; private set; }
         public int WallVersion { get; private set; }
         public int TerrainVersion { get; private set; }
@@ -48,8 +51,12 @@ namespace NangClicker.HexWave
         public bool IsIdle => casts.Count == 0 && wallLeases.Count == 0 && raisedTerrain.Count == 0;
         public string LastError { get; private set; }
         public HexWaveWorld(Predicate<HexCoordinate> baseMovable, Func<HexCoordinate, HexBoundarySource> sceneBoundary,
-            Func<Key_HexBoundaryProfilePP, HexBoundaryProfileProperty> profiles, Predicate<HexCoordinate> canOccupyTerrain = null)
-        { this.baseMovable = baseMovable; this.sceneBoundary = sceneBoundary; this.profiles = profiles; this.canOccupyTerrain = canOccupyTerrain; }
+            Func<Key_HexBoundaryProfilePP, HexBoundaryProfileProperty> profiles, Predicate<HexCoordinate> canOccupyTerrain = null,
+            Func<Key_HexTurretPP, HexTurretProperty> turrets = null, Func<Key_HexTurretWavePP, HexTurretWaveProperty> shapes = null)
+        {
+            this.baseMovable = baseMovable; this.sceneBoundary = sceneBoundary; this.profiles = profiles; this.canOccupyTerrain = canOccupyTerrain;
+            Turrets = new HexTurretWorld(this, turrets, shapes);
+        }
         public bool BaseMovable(HexCoordinate cell) => baseMovable(cell);
         public bool IsRaisedTerrain(HexCoordinate cell) => raisedTerrain.ContainsKey(cell);
         public bool IsBlocked(HexCoordinate cell) => !baseMovable(cell) || IsTemporaryWall(cell);
@@ -98,6 +105,11 @@ namespace NangClicker.HexWave
                 if (terrain.exits.Count == 0) return false;
                 relayWallCount++;
             }
+            if (structure.kind == HexBuildableKind.Turret)
+            {
+                if (!Turrets.Add(cell, structure.turret, direction)) return false;
+                terrain.source = new HexBoundarySource(HexBoundarySettings.Fixed);
+            }
             raisedTerrain.Add(cell, terrain);
             TerrainVersion++;
             WallVersion++;
@@ -141,6 +153,7 @@ namespace NangClicker.HexWave
             if (!raisedTerrain.TryGetValue(cell, out var terrain) || terrain.fallStart <= Time) return false;
             // Let the ascent complete before starting a dispelled wall's descent.
             terrain.fallStart = Math.Max(Time, terrain.start + TerrainBlendSeconds);
+            Turrets.Remove(cell);
             return true;
         }
 
@@ -286,6 +299,7 @@ namespace NangClicker.HexWave
             foreach (var cell in expiredCells)
             {
                 if (IsRelayWall(cell)) relayWallCount--;
+                Turrets.Remove(cell);
                 raisedTerrain.Remove(cell);
                 TerrainVersion++;
                 WallVersion++;
@@ -314,10 +328,10 @@ namespace NangClicker.HexWave
         }
         public void Step(float deltaTime)
         {
-            if (!HexSpellProperty.Finite(deltaTime) || deltaTime <= 0) return;
+            if (HasFault || !HexSpellProperty.Finite(deltaTime) || deltaTime <= 0) return;
             double end = Time + deltaTime;
             ProcessBoundaries();
-            while (Time < end - 1e-8)
+            while (Time < end - 1e-8 && !HasFault)
             {
                 double stop = end;
                 foreach (var pair in wallLeases) foreach (var lease in pair.Value) stop = Math.Min(stop, lease.end);
@@ -336,6 +350,7 @@ namespace NangClicker.HexWave
                 foreach (var cast in casts) cast.Integrate(dt);
                 Time = stop;
                 foreach (var cast in casts) cast.AdvanceControl(dt);
+                Turrets.Step(dt, casts);
                 RelayWaves();
                 Amplify();
                 ProcessBoundaries();
@@ -343,8 +358,29 @@ namespace NangClicker.HexWave
             foreach (var cast in casts) cast.CheckSleep();
             casts.RemoveAll(x => x.IsFinished);
         }
+        internal void FailSimulation(string reason) { if (SimulationFault == null) SimulationFault = reason; }
+
+        internal void EmitTurretWave(HexCoordinate origin, int direction, double energy, float sign,
+            HexTurretWaveProperty shape, HexWaveSettings settings)
+        {
+            if (shape == null || IsBlocked(origin) || energy <= 0 || HasFault) return;
+            casts.Add(new HexSpellWave(this, shape, origin, direction, energy, sign, settings));
+        }
+
+        public void ClearWaves()
+        {
+            foreach (var cast in casts) cast.Cancel();
+            casts.Clear();
+            freeSnapshot.Clear();
+            relayPulses.Clear();
+            Turrets.ClearWaves();
+            SimulationFault = null;
+        }
+
         public void Reset()
         {
+            Turrets.Reset();
+            SimulationFault = null;
             foreach (var cast in casts) cast.Cancel();
             if (raisedTerrain.Count > 0) TerrainVersion++;
             casts.Clear(); wallLeases.Clear(); raisedTerrain.Clear(); freeSnapshot.Clear(); relayPulses.Clear(); relayWallCount = 0; Time = 0; WallVersion++;

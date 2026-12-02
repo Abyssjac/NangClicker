@@ -102,6 +102,57 @@ namespace NangClicker.HexWave
             RefreshTopology();
         }
 
+        internal HexSpellWave(HexWaveWorld world, HexTurretWaveProperty shape, HexCoordinate origin, int direction,
+            double energy, float sign, HexWaveSettings settings)
+        {
+            this.world = world;
+            this.settings = settings;
+            Origin = origin;
+            Direction = (direction % 6 + 6) % 6;
+            ChargeDuration = HexSpellProperty.MinimumChargeDuration;
+            chargeElapsed = ChargeDuration;
+            releasedAt = world.Time;
+            Phase = HexCastPhase.Released;
+            defaultBoundary = new HexBoundarySource(new HexBoundarySettings
+                { mode = HexSpellEdgeMode.Absorb, damping = shape.edgeDamping, absorptionWidth = shape.absorptionWidth }, false);
+            var allowed = new HashSet<HexCoordinate>();
+            foreach (var offset in shape.region) allowed.Add(origin + offset.Rotate(Direction));
+            var visited = new HashSet<HexCoordinate> { origin };
+            var queue = new Queue<HexCoordinate>();
+            queue.Enqueue(origin);
+            while (queue.Count > 0)
+            {
+                var cell = queue.Dequeue();
+                if (!allowed.Contains(cell) || world.IsBlocked(cell)) continue;
+                cells.Add(cell);
+                for (int d = 0; d < 6; d++)
+                {
+                    var next = cell.GetNeighbor(d);
+                    if (allowed.Contains(next) && visited.Add(next)) queue.Enqueue(next);
+                }
+            }
+            cells.Sort();
+            for (int i = 0; i < cells.Count; i++) indices.Add(cells[i], i);
+            neighbors = new int[cells.Count, 6];
+            boundaries = new HexBoundarySource[cells.Count, 6];
+            blocked = new bool[cells.Count];
+            damping = new float[cells.Count];
+            double total = 0;
+            foreach (var seed in shape.seeds) total += seed.energyWeight;
+            foreach (var seed in shape.seeds)
+            {
+                if (!indices.TryGetValue(origin + seed.offset.Rotate(Direction), out int index)) continue;
+                double impulse = Math.Sqrt(2 * settings.mass * energy * seed.energyWeight / total) * sign;
+                if (double.IsInfinity(impulse) || double.IsNaN(impulse) || Math.Abs(impulse) > float.MaxValue)
+                { world.FailSimulation("Turret output exceeds the numeric range."); continue; }
+                events.Add(new Scheduled { index = index, delay = seed.delay, value = (float)impulse, mode = HexSpellEventMode.Impulse });
+            }
+            events.Sort((a, b) => a.delay.CompareTo(b.delay));
+            RefreshTopology();
+            ProcessEvents();
+        }
+
+
         internal static HexSpellWave FromRelay(HexWaveWorld world, HexWaveWorld.RelayPulse pulse) => new HexSpellWave(world, pulse);
 
         private HexSpellWave(HexWaveWorld world, HexWaveWorld.RelayPulse pulse)
@@ -354,11 +405,29 @@ namespace NangClicker.HexWave
                     }
                     f.nextVelocity[i] = f.velocity[i] + force / settings.mass * dt;
                     f.nextHeight[i] = f.height[i] + f.nextVelocity[i] * dt;
+                    if (!HexSpellProperty.Finite(f.nextHeight[i]) || !HexSpellProperty.Finite(f.nextVelocity[i]))
+                    { world.FailSimulation("Non-finite wave state at " + cells[i]); return; }
                 }
                 (f.height, f.nextHeight) = (f.nextHeight, f.height);
                 (f.velocity, f.nextVelocity) = (f.nextVelocity, f.velocity);
             }
         }
+        internal bool HasPhysicalFields => fields.Count > 0;
+
+        internal bool SamplePhysical(HexCoordinate cell, out float height, out float velocity)
+        {
+            height = velocity = 0;
+            if (!indices.TryGetValue(cell, out int i) || blocked[i]) return false;
+            foreach (var field in fields) { height += field.height[i]; velocity += field.velocity[i]; }
+            return true;
+        }
+
+        internal void ConsumePhysical(HexCoordinate cell)
+        {
+            if (!indices.TryGetValue(cell, out int i)) return;
+            foreach (var field in fields) field.height[i] = field.velocity[i] = 0;
+        }
+
         internal void CollectFree(Dictionary<HexCoordinate, Vector2> snapshot)
         {
             for (int i = 0; i < cells.Count; i++) if (!blocked[i])

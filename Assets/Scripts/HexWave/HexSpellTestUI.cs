@@ -42,7 +42,7 @@ namespace NangClicker.HexWave
             var chant = GetComponent<ChantVisualController>();
             if (chant != null) chant.Bind(root.transform);
 
-            int count = manager.Slots.Length;
+            int count = Mathf.Max(manager.Slots.Length, building != null ? building.SlotCount : 0);
             panel = MakeRect("Spell Slots", root.transform, new Vector2(count * 88, 82), slotOffset);
             if (building != null)
             {
@@ -91,19 +91,23 @@ namespace NangClicker.HexWave
         {
             if (frames == null || manager == null) return;
             bool buildMode = building != null && building.BuildMode;
+            panel.sizeDelta = new Vector2((buildMode ? building.SlotCount : manager.Slots.Length) * 88, 82);
             if (modeLabel != null) modeLabel.text = buildMode ? "BUILD  ·  " + building.Status : "SPELLS   [TAB] BUILD";
             for (int i = 0; i < frames.Length; i++)
             {
                 var spell = buildMode ? null : manager.GetSpell(i);
                 var structure = buildMode ? building.GetBuildable(i) : null;
+                frames[i].gameObject.SetActive(buildMode ? structure != null : spell != null);
                 bool selected = i == (buildMode ? building.SelectedSlot : manager.SelectedSlot);
                 float cooldown = buildMode ? 0 : manager.GetCooldownRemaining(i);
                 frames[i].color = selected ? new Color(1, 0.76f, 0.36f) : new Color(0.39f, 0.51f, 0.52f);
                 icons[i].sprite = structure != null ? structure.icon : spell != null ? spell.icon : null;
                 icons[i].enabled = icons[i].sprite != null;
-                icons[i].color = cooldown > 0 ? new Color(0.42f, 0.47f, 0.47f) :
+                icons[i].color = buildMode && structure != null ? structure.color : cooldown > 0 ? new Color(0.42f, 0.47f, 0.47f) :
                     selected ? Color.white : new Color(0.68f, 0.77f, 0.79f);
-                cooldownLabels[i].text = cooldown > 0 ? $"{cooldown:0.0}" : "";
+                cooldownLabels[i].text = buildMode && structure != null && structure.kind == HexBuildableKind.Turret
+                    ? HexTurretVisualManager.Symbol(manager.WaveManager.GetTurret(structure.turret))
+                    : cooldown > 0 ? $"{cooldown:0.0}" : "";
                 buttons[i].interactable = (structure != null || spell != null) && Time.timeScale > 0;
             }
         }

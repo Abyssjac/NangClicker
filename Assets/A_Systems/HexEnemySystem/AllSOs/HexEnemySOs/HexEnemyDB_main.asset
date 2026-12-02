@@ -16,4 +16,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 4fe74ae6b4cdb0c498d30c9b8aea50d3, type: 2}
   - {fileID: 11400000, guid: 41675be5affdc6c45b2b7e414c570705, type: 2}
   - {fileID: 11400000, guid: 879ba7d7e64785b45b6412bfa40fce5d, type: 2}
+  - {fileID: 11400000, guid: cccdf7d0807d3b040813f473aa2ee380, type: 2}
   scanFolder: A_Systems/HexEnemySystem/AllSOs/HexEnemySOs

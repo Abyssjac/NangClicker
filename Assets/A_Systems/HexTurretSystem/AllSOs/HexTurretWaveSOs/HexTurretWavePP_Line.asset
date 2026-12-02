@@ -1,0 +1,125 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 31a7c0c7969eeee40bd4fef6e2aa3387, type: 3}
+  m_Name: HexTurretWavePP_Line
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexTurretWaveProperty
+  enumKey: 2
+  stringKey: 
+  region:
+  - a: -1
+    b: 1
+    c: 0
+  - a: 0
+    b: -1
+    c: 1
+  - a: 0
+    b: 0
+    c: 0
+  - a: 0
+    b: 1
+    c: -1
+  - a: 1
+    b: -1
+    c: 0
+  - a: 1
+    b: 0
+    c: -1
+  - a: 1
+    b: 1
+    c: -2
+  - a: 2
+    b: -1
+    c: -1
+  - a: 2
+    b: 0
+    c: -2
+  - a: 2
+    b: 1
+    c: -3
+  - a: 3
+    b: -1
+    c: -2
+  - a: 3
+    b: 0
+    c: -3
+  - a: 3
+    b: 1
+    c: -4
+  - a: 4
+    b: -1
+    c: -3
+  - a: 4
+    b: 0
+    c: -4
+  - a: 4
+    b: 1
+    c: -5
+  - a: 5
+    b: -1
+    c: -4
+  - a: 5
+    b: 0
+    c: -5
+  - a: 5
+    b: 1
+    c: -6
+  - a: 6
+    b: -1
+    c: -5
+  - a: 6
+    b: 0
+    c: -6
+  - a: 6
+    b: 1
+    c: -7
+  - a: 7
+    b: -1
+    c: -6
+  - a: 7
+    b: 0
+    c: -7
+  - a: 7
+    b: 1
+    c: -8
+  - a: 8
+    b: -1
+    c: -7
+  - a: 8
+    b: 0
+    c: -8
+  seeds:
+  - offset:
+      a: 0
+      b: 0
+      c: 0
+    delay: 0
+    energyWeight: 1
+  - offset:
+      a: 2
+      b: 0
+      c: -2
+    delay: 0.08
+    energyWeight: 0.3
+  - offset:
+      a: 4
+      b: 0
+      c: -4
+    delay: 0.16
+    energyWeight: 0.3
+  - offset:
+      a: 6
+      b: 0
+      c: -6
+    delay: 0.24
+    energyWeight: 0.3
+  edgeDamping: 0.35
+  absorptionWidth: 1

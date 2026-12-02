@@ -21,6 +21,7 @@ namespace NangClicker.HexWave
             public HexEnemyProperty data;
             public Transform view;
             public int hp;
+            public HexTrainingTarget training;
             public TMP_Text healthText;
             public HexCoordinate from, to, cell;
             public Vector3 position, previousPosition;
@@ -153,6 +154,13 @@ namespace NangClicker.HexWave
                 var enemy = movingEnemies[i];
                 enemy.previousPosition = enemy.position;
                 if (!AdvanceEnemy(enemy, dt)) continue;
+                if (enemy.data.infiniteHealth)
+                {
+                    enemy.from = enemy.to = enemy.cell = activePortal.Cell;
+                    enemy.fraction = 0;
+                    enemy.position = enemy.previousPosition = waveManager.GetSimulationSurface(activePortal.Cell);
+                    continue;
+                }
                 RemoveEnemy(i);
                 RecordGoal(1, enemy.data.baseDamage);
                 if (targetPointsRemaining <= 0) return;
@@ -163,7 +171,7 @@ namespace NangClicker.HexWave
                 distanceField.ContainsKey(activePortal.Cell))
                 SpawnEnemy(pendingSpawns[spawnIndex++].enemy);
 
-            if (waveActive && spawnIndex == pendingSpawns.Count && movingEnemies.Count == 0)
+            if (waveActive && spawnIndex == pendingSpawns.Count && !movingEnemies.Exists(enemy => !enemy.data.infiniteHealth))
             {
                 if (++waveIndex >= waveOrder.Length)
                 {
@@ -217,7 +225,7 @@ namespace NangClicker.HexWave
             text.alignment = TextAlignmentOptions.Center;
             text.color = new Color(1, 0.96f, 0.82f);
             text.rectTransform.sizeDelta = new Vector2(1.7f, 0.45f);
-            text.text = $"{data.maxHealth} / {data.maxHealth}";
+            text.text = data.infiniteHealth ? "∞  ·  0 DMG" : $"{data.maxHealth} / {data.maxHealth}";
             text.GetComponent<MeshRenderer>().sortingOrder = 2;
             return text;
         }
@@ -310,6 +318,13 @@ namespace NangClicker.HexWave
                 if (!waveManager.TryGetCellIndex(enemy.cell, out int index)) continue;
                 long damage = HexWaveDamage.Evaluate(waveManager.GetDamageHeight(index), settings);
                 if (damage <= 0) continue;
+                if (enemy.data.infiniteHealth)
+                {
+                    enemy.training.Sample(waveManager.GetDamageHeight(index), settings, simulationClock);
+                    enemy.training.damageHistory.Clear();
+                    if (enemy.healthText != null) enemy.healthText.text = $"∞  ·  {enemy.training.totalDamage} DMG";
+                    continue;
+                }
                 enemy.hp = (int)Math.Max(0, enemy.hp - damage);
                 if (enemy.healthText != null) enemy.healthText.text = $"{enemy.hp} / {enemy.data.maxHealth}";
                 if (enemy.hp == 0) RemoveEnemy(i);

@@ -41,6 +41,8 @@ namespace NangClicker.HexWave
         public int SelectedSlot => selectedSlot;
         public int CastingSlot => castingSlot;
 
+        public void ResetCooldowns() => System.Array.Clear(cooldownEnds, 0, cooldownEnds.Length);
+
         public float GetCooldownRemaining(int slot) =>
             slot >= 0 && slot < cooldownEnds.Length
                 ? Mathf.Max(0, (float)(cooldownEnds[slot] - Time.timeAsDouble))
@@ -251,7 +253,7 @@ namespace NangClicker.HexWave
             }
             var spell = SelectedSpell;
             if (spell == null || EventSystem.current != null && EventSystem.current.IsPointerOverGameObject() ||
-                HexSpellTestUI.IsPointerOverPanel(Input.mousePosition) || !inputCamera.pixelRect.Contains(Input.mousePosition))
+                HexSpellTestUI.IsPointerOverPanel(Input.mousePosition) || HexSandboxController.IsPointerOverUI(Input.mousePosition) || !inputCamera.pixelRect.Contains(Input.mousePosition))
             { if (preview != null) preview.Hide(); return; }
             if (!TryGetPointerTarget(out var rawTarget) || !TryResolveAim(rawTarget, out var anchor, out int aim))
             { if (preview != null) preview.Hide(); return; }

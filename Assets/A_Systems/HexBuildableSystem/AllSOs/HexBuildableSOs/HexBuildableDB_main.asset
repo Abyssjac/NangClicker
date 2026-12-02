@@ -16,4 +16,12 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 4ab26786d5b8e91468070c8366304eb3, type: 2}
   - {fileID: 11400000, guid: 36e3d79a5c5e6ee46affb56526e0f27e, type: 2}
   - {fileID: 11400000, guid: c93523aa37a335742ba9a208ad2ba753, type: 2}
+  - {fileID: 11400000, guid: fad6a88b6a793d343b5a7502c25da2d8, type: 2}
+  - {fileID: 11400000, guid: 263f2fae319544d43bd2254fed911a30, type: 2}
+  - {fileID: 11400000, guid: e7e1874af68d4ae4f9dec1eacc176e0c, type: 2}
+  - {fileID: 11400000, guid: 9b84386195b94de4589e6ecd233a6739, type: 2}
+  - {fileID: 11400000, guid: 6410f4cc136c45744a181aa9fa030e46, type: 2}
+  - {fileID: 11400000, guid: f5386ea4c9a9e004c84071b69bfa9121, type: 2}
+  - {fileID: 11400000, guid: 1d16a7d0695d3d6468a5e2685f9eb103, type: 2}
+  - {fileID: 11400000, guid: f29cad5462202444c859e17843d81209, type: 2}
   scanFolder: A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs

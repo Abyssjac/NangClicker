@@ -40,6 +40,13 @@ namespace NangClicker.HexWave
         private double checkedUntil;
         private bool cachedBuildAllowed;
 
+        public int SlotCount => slots.Length;
+        public void ConfigureSlots(Key_HexBuildablePP[] values) { slots = values; SelectedSlot = 0; }
+        [SerializeField, Min(0.1f)] private float demolitionSeconds = 1;
+        private bool demolishing, rightConsumed;
+        private HexCoordinate demolitionCell;
+        private HexTurretState demolitionState;
+        private float demolitionElapsed;
         public bool BuildMode { get; private set; }
         public int SelectedSlot { get; private set; }
         public int Direction { get; private set; }
@@ -77,9 +84,17 @@ namespace NangClicker.HexWave
                 inputCamera.TryGetComponent<CameraBase>(out var controller) && controller.IsInputLocked)
             {
                 Finish(false);
+                demolishing = false;
                 HidePreview();
                 return;
             }
+
+            if (Input.GetMouseButtonUp(1)) { demolishing = false; rightConsumed = false; }
+            if (Input.GetMouseButtonDown(1) && (pending != null || spells.IsCharging))
+            {
+                Finish(false); spells.CancelCurrent(); rightConsumed = true; return;
+            }
+            if (!rightConsumed && HandleDemolition()) return;
 
             if (Input.GetKeyDown(KeyCode.Tab))
             {
@@ -91,6 +106,7 @@ namespace NangClicker.HexWave
             }
 
             if (!BuildMode) return;
+            if (HexSandboxController.IsPointerOverUI(Input.mousePosition)) { HidePreview(); return; }
             for (int i = 0; i < slots.Length && i < 9; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i)) ||
                     Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1 + i))) SelectSlot(i);
@@ -131,6 +147,55 @@ namespace NangClicker.HexWave
                 ? "Occupied or needed for a route" : "Choose a marked buildable hex";
             ShowPreview(tile.Coordinate, buildable, Direction, allowed);
             if (allowed && Input.GetMouseButtonDown(0)) Begin(buildable, tile.Coordinate);
+        }
+
+        public void ClearPlacedStructures()
+        {
+            Finish(false);
+            foreach (var structure in structures)
+            {
+                if (structure.cast != null) map.CancelSpell(structure.cast);
+                if (structure.markers != null) Destroy(structure.markers[0].transform.parent.gameObject);
+            }
+            structures.Clear();
+            demolishing = false;
+        }
+
+        public bool Demolish(HexCoordinate cell)
+        {
+            if (!map.IsRaisedTerrain(cell)) return false;
+            bool result = map.LowerTerrain(cell);
+            if (result) { Status = "Structure removed"; checkedUntil = 0; }
+            return result;
+        }
+
+        private bool HandleDemolition()
+        {
+            if (HexSandboxController.IsPointerOverUI(Input.mousePosition) ||
+                EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            { demolishing = false; return false; }
+            if (!Input.GetMouseButton(1)) return false;
+            if (!map.TryRaycastCell(inputCamera.ScreenPointToRay(Input.mousePosition), out var tile, out _) ||
+                !map.IsRaisedTerrain(tile.Coordinate)) { demolishing = false; return false; }
+            map.World.Turrets.TryGet(tile.Coordinate, out var state);
+            if (Input.GetMouseButtonDown(1))
+            {
+                demolishing = true; demolitionCell = tile.Coordinate; demolitionState = state; demolitionElapsed = 0;
+            }
+            if (!demolishing) return false;
+            if (demolitionCell != tile.Coordinate || demolitionState != state) { demolishing = false; rightConsumed = true; return true; }
+            demolitionElapsed += Time.deltaTime;
+            if (demolitionElapsed >= demolitionSeconds)
+            { Demolish(demolitionCell); demolishing = false; rightConsumed = true; }
+            return true;
+        }
+
+        private void OnGUI()
+        {
+            if (!demolishing) return;
+            var point = Input.mousePosition;
+            GUI.Box(new Rect(point.x + 18, Screen.height - point.y, 170, 28),
+                $"REMOVE  {Mathf.Clamp01(demolitionElapsed / demolitionSeconds):P0}");
         }
 
         private bool CanPreview(HexCellView tile)
@@ -259,6 +324,9 @@ namespace NangClicker.HexWave
                 lines[0].SetPosition(i, new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * 0.53f);
             }
 
+            if (data.kind == HexBuildableKind.Turret)
+            { DrawTurretPorts(lines, cell, data, direction, color); return; }
+
             int arrows = data.kind == HexBuildableKind.RelayWall ? Mathf.Min(6, data.inputDirections?.Length ?? 0) :
                 data.kind == HexBuildableKind.SpellTower ? 1 : 0;
             for (int i = 0; i < 6; i++)
@@ -279,6 +347,31 @@ namespace NangClicker.HexWave
                 line.SetPosition(4, tip - axis * 0.14f - side * 0.10f);
                 float flash = placed ? map.World.ContactFlash(cell, cell + offset) : 0;
                 line.startColor = line.endColor = Color.Lerp(color, Color.white, flash);
+            }
+        }
+
+        private void DrawTurretPorts(LineRenderer[] lines, HexCoordinate cell, HexBuildableProperty data, int direction, Color color)
+        {
+            var turret = map.GetTurret(data.turret);
+            int ports = turret == null ? 0 : turret.inputs.Length + turret.outputs.Length;
+            for (int i = 0; i < 6; i++)
+            {
+                var line = lines[i + 1]; line.enabled = i < ports;
+                if (!line.enabled) continue;
+                bool incoming = i < turret.inputs.Length;
+                int d = incoming ? turret.inputs[i] : turret.outputs[i - turret.inputs.Length];
+                var offset = HexCoordinate.GetNeighborDirection(d).Rotate(direction);
+                var axis = offset.ToLocalPosition(1).normalized;
+                var side = Vector3.Cross(Vector3.up, axis);
+                var start = axis * (incoming ? 0.53f : 0.08f);
+                var tip = axis * (incoming ? 0.12f : 0.57f);
+                var backward = (start - tip).normalized;
+                line.SetPosition(0, start); line.SetPosition(1, tip);
+                line.SetPosition(2, tip + backward * 0.14f + side * 0.10f);
+                line.SetPosition(3, tip); line.SetPosition(4, tip + backward * 0.14f - side * 0.10f);
+                var portColor = incoming ? new Color(1, 0.61f, 0.22f) : new Color(0.22f, 1, 0.89f);
+                if (color.r > 0.95f && color.g < 0.3f) portColor = color;
+                line.startColor = line.endColor = portColor;
             }
         }
 

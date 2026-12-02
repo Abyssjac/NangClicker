@@ -3,11 +3,12 @@ using UnityEngine;
 
 namespace NangClicker.HexWave
 {
-    public enum Key_HexEnemyPP { None, Swift, Moss, Granite }
+    public enum Key_HexEnemyPP { None, Swift, Moss, Granite, Training }
 
     [CreateAssetMenu(fileName = "HexEnemyPP_", menuName = "AllProperties/HexEnemyProperty")]
     public sealed class HexEnemyProperty : EnumStringKeyedProperty<Key_HexEnemyPP>
     {
+        public bool infiniteHealth;
         public string displayName;
         public Sprite sprite;
         [Min(1)] public int maxHealth = 10;

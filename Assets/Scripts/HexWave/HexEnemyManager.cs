@@ -101,6 +101,7 @@ namespace NangClicker.HexWave
         public event Action TargetDepleted;
 
         public HexWaveManager WaveManager => waveManager;
+        public bool SimulationPaused { get; set; }
         public int StackCount => stacksByCell.Count;
         public int SpawnCandidateCount => spawnCandidates.Count;
         public int ReachableCellCount => distanceField.Count;
@@ -194,8 +195,11 @@ namespace NangClicker.HexWave
             initialTargetPoints = Mathf.Max(1, initialTargetPoints);
         }
 
-        private void FixedUpdate()
+        private void FixedUpdate() => AdvanceSimulation(Time.fixedDeltaTime);
+
+        public void AdvanceSimulation(float deltaTime)
         {
+            if (deltaTime <= 0) return;
             if (!EnsureWaveManager())
                 return;
 
@@ -205,13 +209,14 @@ namespace NangClicker.HexWave
             if (!navigationReady)
                 return;
 
+            if (SimulationPaused) return;
             if (usePortalWaves)
             {
-                TickPortalWaves(Time.fixedDeltaTime);
+                TickPortalWaves(deltaTime);
                 return;
             }
 
-            simulationClock += Time.fixedDeltaTime;
+            simulationClock += deltaTime;
             int processedEvents = 0;
 
             while (processedEvents < MaxScheduledEventsPerFixedUpdate)
