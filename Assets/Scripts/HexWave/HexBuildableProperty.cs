@@ -3,12 +3,17 @@ using UnityEngine;
 
 namespace NangClicker.HexWave
 {
-    public enum Key_HexBuildablePP { None, AbsorbWall, RelayWall, SpellTower, Amplifier, Redirector, Splitter, Merger, Reservoir, LineCannon, FanCannon, RingCannon }
+    public enum Key_HexBuildablePP { None, AbsorbWall, RelayWall, SpellTower, Amplifier, Redirector, Splitter, Merger, Reservoir, LineCannon, FanCannon, RingCannon, Attractor, OmniSplitter, RotaryRouter }
     public enum HexBuildableKind { AbsorbWall, RelayWall, SpellTower, Turret }
 
     [CreateAssetMenu(fileName = "HexBuildablePP_", menuName = "AllProperties/HexBuildableProperty")]
     public sealed class HexBuildableProperty : EnumStringKeyedProperty<Key_HexBuildablePP>
     {
+        [Header("Economy (run-local unlock and transactions)")]
+        [Min(0)] public int unlockCost = 30;
+        [Min(0)] public int buildCost = 25;
+        [Min(0)] public int repairCost = 10;
+        [Min(0.1f)] public float repairDuration = 2;
         public Key_HexTurretPP turret;
         public string displayName;
         public Sprite icon;

@@ -26,6 +26,7 @@ namespace NangClicker.HexWave
         private float supportTop, verticalVelocity;
         private Vector3 planarVelocity;
         private bool grounded;
+        private HexGameplayAudioController gameplayAudio;
         public bool IsGrounded => grounded;
         public HexCellView SupportCell => support;
         public HexCoordinate SpawnCell => spawnCell;
@@ -62,6 +63,8 @@ namespace NangClicker.HexWave
             if (controller == null || !controller.enabled || dt <= 0 || terrain == null) return;
             dt = Mathf.Min(dt, 0.1f);
             CarrySupport();
+            if(gameplayAudio==null)gameplayAudio=terrain.GetComponent<HexGameplayAudioController>();
+            Vector3 beforeMove=transform.position;
             if (!InputAllowed) axes = Vector2.zero;
             axes = Vector2.ClampMagnitude(axes, 1);
             Vector3 forward = Vector3.forward, right = Vector3.right;
@@ -81,6 +84,7 @@ namespace NangClicker.HexWave
             var flags = controller.Move((planarVelocity + Vector3.up * verticalVelocity) * dt);
             if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0) verticalVelocity = 0;
             ProbeSupport();
+            gameplayAudio?.ReportMotion(transform.position-beforeMove,grounded);
             if (terrain.CellsRoot.InverseTransformPoint(transform.position).y < respawnBelowHeight) Respawn();
         }
         private void CarrySupport()

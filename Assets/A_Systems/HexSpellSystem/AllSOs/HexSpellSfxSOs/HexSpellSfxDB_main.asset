@@ -17,4 +17,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 5c82186ede36f534da7fff2e36b4074e, type: 2}
   - {fileID: 11400000, guid: aa8df5c2bf4887240a09b46a58603457, type: 2}
   - {fileID: 11400000, guid: 2a479502d535bd546bb6646ca485931f, type: 2}
+  - {fileID: 11400000, guid: 862631f28475a0548a5032114f41f50e, type: 2}
+  - {fileID: 11400000, guid: d0f1f8543c6360b4aa68291f392e5aa5, type: 2}
+  - {fileID: 11400000, guid: 8f7bc04ee16813a47a0b24dd18229cf2, type: 2}
+  - {fileID: 11400000, guid: f2b691f81d786544e83efdc63b230e8d, type: 2}
   scanFolder: A_Systems/HexSpellSystem/AllSOs/HexSpellSfxSOs

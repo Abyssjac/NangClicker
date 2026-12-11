@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexBuildableProperty
   enumKey: 9
   stringKey: 
+  unlockCost: 0
+  buildCost: 25
+  repairCost: 8
+  repairDuration: 2
   turret: 6
   displayName: LineCannon
   icon: {fileID: 21300000, guid: e93fcd6b6109bd8419a9b8e1293cb4d8, type: 3}

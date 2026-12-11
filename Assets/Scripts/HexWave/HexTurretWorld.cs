@@ -22,10 +22,19 @@ namespace NangClicker.HexWave
         public int Collected { get; internal set; }
         internal double windowEnd;
         internal HexWaveSettings lastSettings;
+        internal double nextShotAt;
+        internal bool shotPending;
         internal readonly Dictionary<int,double> inputs = new Dictionary<int,double>();
         internal readonly Dictionary<(HexSpellWave Wave,int Port),Gate> gates = new Dictionary<(HexSpellWave,int),Gate>();
         internal sealed class Gate { public bool armed=true, capturing; public double quietSince=double.NaN, until, peak; public float sign; }
-        public bool IsCooling(double time) => CooldownUntil>time;
+        internal int pendingEmissions;
+        public bool Routing { get; internal set; }
+        internal double routeEnergy;
+        internal float routeSign;
+        internal HexWaveSettings routeSettings;
+        public bool IsBroken => UsesLeft <= 0 && !EffectActive && !Routing && pendingEmissions == 0;
+        public bool EffectActive { get; internal set; }
+        public bool IsCooling(double time) => UsesLeft <= 0 || Routing || CooldownUntil>time;
         public HexCoordinate InputCell(int index)=>Cell+HexCoordinate.GetNeighborDirection(Data.inputs[index]).Rotate(Direction);
         public HexCoordinate OutputCell(int index)=>Cell+HexCoordinate.GetNeighborDirection(Data.outputs[index]).Rotate(Direction);
     }
@@ -38,6 +47,7 @@ namespace NangClicker.HexWave
             public HexCoordinate source, cell;
             public HexTurretWaveProperty shape;
             public int direction;
+            public int length;
             public double energy, due;
             public float sign;
             public HexWaveSettings settings;
@@ -52,6 +62,7 @@ namespace NangClicker.HexWave
             public HexWaveSettings settings;
         }
         private readonly List<Input> received=new List<Input>();
+        private readonly List<Input> directedInputs=new List<Input>();
         private readonly Dictionary<(HexSpellWave Wave,HexCoordinate Cell),int> sharedContacts=new Dictionary<(HexSpellWave,HexCoordinate),int>();
         private readonly HexWaveWorld world;
         private readonly Func<Key_HexTurretPP,HexTurretProperty> definitions;
@@ -60,7 +71,7 @@ namespace NangClicker.HexWave
         private readonly List<Output> pending=new List<Output>();
         private readonly List<(HexSpellWave Wave,int Port)> deadGates=new List<(HexSpellWave,int)>();
         public IReadOnlyDictionary<HexCoordinate,HexTurretState> States=>states;
-        public int PendingOutputs=>pending.Count;
+        public int PendingOutputs {get{int count=pending.Count;foreach(var state in states.Values)if(state.shotPending)count++;return count;}}
         public int Version { get; private set; }
 
         internal HexTurretWorld(HexWaveWorld world,Func<Key_HexTurretPP,HexTurretProperty> definitions,
@@ -83,6 +94,7 @@ namespace NangClicker.HexWave
             if(!states.Remove(cell))return;
             // Demolition cancels buffered outputs, while waves already in the world remain alive.
             pending.RemoveAll(output=>output.source==cell);
+            world.Attraction.Stop(cell);
             Version++;
         }
         public bool TryGet(HexCoordinate cell,out HexTurretState state)=>states.TryGetValue(cell,out state);
@@ -92,8 +104,7 @@ namespace NangClicker.HexWave
             received.Clear();sharedContacts.Clear();
             foreach(var state in states.Values)
             {
-                if(state.CooldownUntil>0&&world.Time>=state.CooldownUntil)
-                { state.CooldownUntil=0;state.UsesLeft=state.Data.uses; }
+                if(state.EffectActive && !world.Attraction.IsActiveAt(state.Cell)) state.EffectActive=false;
                 foreach(var wave in waves) Sample(state,wave);
                 deadGates.Clear();
                 foreach(var gate in state.gates)if(gate.Key.Wave.IsFinished||!gate.Key.Wave.HasPhysicalFields)deadGates.Add(gate.Key);
@@ -111,15 +122,28 @@ namespace NangClicker.HexWave
                 input.wave.ConsumePhysical(cell);
                 Receive(input.target,input.port,input.energy/sharedContacts[(input.wave,cell)],input.sign,input.settings);
             }
+            foreach(var input in directedInputs)
+                if(states.TryGetValue(input.target.Cell,out var current)&&current==input.target)Receive(input.target,input.port,input.energy,1,input.settings);
+            directedInputs.Clear();
             foreach(var state in states.Values)
+            {
+                if(state.Data.kind==HexTurretKind.RotaryRouter && state.routeEnergy>0 && !state.IsCooling(world.Time))
+                {
+                    double energy=state.routeEnergy;state.routeEnergy=0;
+                    state.ReceivedCount++;state.LastInputTime=world.Time;state.LastInputEnergy=energy;
+                    Fire(state,energy,state.routeSign,state.routeSettings);
+                }
                 if(state.inputs.Count>0&&world.Time>=state.windowEnd)
                     Fire(state,state.StoredEnergy,1,state.lastSettings);
+                if(state.Data.kind==HexTurretKind.Cannon)AdvanceCannon(state);
+            }
             int dueCount=pending.Count;
             for(int i=dueCount-1;i>=0;i--)
             {
                 var output=pending[i];
                 if(world.Time+1e-8<output.due)continue;
                 pending.RemoveAt(i);
+                if(states.TryGetValue(output.source,out var sourceState)) sourceState.pendingEmissions=Math.Max(0,sourceState.pendingEmissions-1);
                 if(states.TryGetValue(output.cell,out var target))
                 {
                     int port=-1;
@@ -128,8 +152,24 @@ namespace NangClicker.HexWave
                     else target.ReflectedCount++;
                 }
                 else if(!world.IsBlocked(output.cell))
-                    world.EmitTurretWave(output.cell,output.direction,output.energy,output.sign,output.shape,output.settings);
+                {
+                    if(sourceState!=null && sourceState.Data.kind==HexTurretKind.RotaryRouter && output.shape.IsDirected)
+                    {
+                        if(world.Directed.Emit(output.cell,output.direction,output.length,output.energy,output.shape,output.settings,()=>CompleteRoute(sourceState)))continue;
+                    }
+                    else world.TryEmitTurretWave(output.cell,output.direction,output.energy,output.sign,output.shape,output.settings,output.length);
+                }
+                if(sourceState!=null)CompleteRoute(sourceState);
             }
+        }
+
+        internal bool ReceiveDirected(HexCoordinate cell,HexCoordinate from,double energy,HexWaveSettings settings)
+        {
+            if(!states.TryGetValue(cell,out var target))return false;
+            if(target.IsCooling(world.Time)){target.ReflectedCount++;return false;}
+            for(int i=0;i<target.Data.inputs.Length;i++)if(target.InputCell(i)==from)
+            {directedInputs.Add(new Input{target=target,port=i,energy=energy,sign=1,settings=settings});return true;}
+            target.ReflectedCount++;return false;
         }
 
         private void Sample(HexTurretState state,HexSpellWave wave)
@@ -187,10 +227,22 @@ namespace NangClicker.HexWave
         private void Receive(HexTurretState state,int port,double energy,float sign,HexWaveSettings settings)
         {
             if(state.IsCooling(world.Time)||state.UsesLeft<=0)return;
+            if(state.Data.kind==HexTurretKind.RotaryRouter)
+            {
+                if(energy>state.routeEnergy){state.routeEnergy=energy;state.routeSign=sign;state.routeSettings=settings;}
+                return;
+            }
             state.ReceivedCount++;
             state.LastInputTime=world.Time;
             state.LastInputEnergy=energy;
             state.lastSettings=settings;
+            if(state.Data.kind==HexTurretKind.Cannon)
+            {
+                double charged=state.StoredEnergy+energy*state.Data.receptionEfficiency;
+                if(double.IsNaN(charged)||double.IsInfinity(charged)){world.FailSimulation("Cannon charge overflow at "+state.Cell);return;}
+                state.StoredEnergy=Math.Min(charged,state.Data.requiredEnergy);state.Collected++;
+                return;
+            }
             if(state.Data.kind==HexTurretKind.Merger)
             {
                 if(state.inputs.Count==0)state.windowEnd=world.Time+state.Data.mergeWindow;
@@ -206,7 +258,7 @@ namespace NangClicker.HexWave
             {
                 state.StoredEnergy+=energy;state.Collected++;
                 if(state.Collected>=state.Data.collectCount)
-                { Fire(state,state.StoredEnergy,1,settings);state.UsesLeft=0;state.CooldownUntil=CooldownEnd(state); }
+                { Fire(state,state.StoredEnergy,1,settings); }
                 return;
             }
             Fire(state,energy,sign,settings);
@@ -214,45 +266,114 @@ namespace NangClicker.HexWave
 
         private void Fire(HexTurretState state,double energy,float sign,HexWaveSettings settings)
         {
-            double total=energy*state.Data.energyGain;
+            var shape=shapes(state.Data.wave);
+            double total=shape!=null&&shape.IsDirected
+                ? Math.Min(energy,shape.maxOutputEnergy/state.Data.energyGain)*state.Data.energyGain
+                : energy*state.Data.energyGain;
+            if(shape!=null&&shape.IsDirected)total=Math.Min(total,shape.maxOutputEnergy);
             if(double.IsNaN(total)||double.IsInfinity(total)||total<0){world.FailSimulation("Turret energy overflow at "+state.Cell);return;}
             float sum=0;foreach(float weight in state.Data.outputWeights)sum+=weight;
+            int before=pending.Count;
             for(int i=0;i<state.Data.outputs.Length;i++)
-                pending.Add(new Output { source=state.Cell,cell=state.OutputCell(i),
+                if(CanOutput(state,i)) pending.Add(new Output { source=state.Cell,cell=state.OutputCell(i),
                     direction=DirectionOf(HexCoordinate.GetNeighborDirection(state.Data.outputs[i]).Rotate(state.Direction)),
-                    shape=shapes(state.Data.wave),energy=total*state.Data.outputWeights[i]/sum,
+                    shape=shapes(state.Data.wave),length=state.Data.propagationLength,energy=total*state.Data.outputWeights[i]/sum,
                     sign=state.Data.kind==HexTurretKind.Cannon?1:sign,settings=settings,
                     due=world.Time+Math.Max(0.001,state.Data.outputDelay) });
+            state.StoredEnergy=0;state.Collected=0;state.inputs.Clear();
+            if(pending.Count==before)return; // A fully blocked transfer does not wear the tower.
+            state.pendingEmissions+=pending.Count-before;
+            if(state.Data.kind==HexTurretKind.RotaryRouter)state.Routing=true;
             state.LastOutputEnergy=total;
             state.LastOutputTime=world.Time;
             state.OutputCount++;state.UsesLeft--;
-            state.StoredEnergy=0;state.Collected=0;state.inputs.Clear();
-            if(state.UsesLeft<=0)state.CooldownUntil=CooldownEnd(state);
+            if(state.UsesLeft<=0)state.CooldownUntil=0;
         }
 
-        private double CooldownEnd(HexTurretState state)=>world.Time+Math.Max(0.001,state.Data.outputDelay)+state.Data.cooldownSeconds;
+        private void CompleteRoute(HexTurretState state)
+        {
+            if(!state.Routing || !states.TryGetValue(state.Cell,out var current)||current!=state)return;
+            state.Routing=false;state.routeEnergy=0;state.Direction=(state.Direction+1)%6;Version++;
+        }
 
-        private static int DirectionOf(HexCoordinate offset)
+        private bool CanOutput(HexTurretState state,int output)
+        {
+            var cell=state.OutputCell(output);
+            if(!states.TryGetValue(cell,out var target))return !world.IsBlocked(cell);
+            if(target.IsCooling(world.Time))return false;
+            for(int i=0;i<target.Data.inputs.Length;i++)if(target.InputCell(i)==state.Cell)return true;
+            return false;
+        }
+
+        private void AdvanceCannon(HexTurretState state)
+        {
+            var data=state.Data;
+            if(state.IsCooling(world.Time)||state.EffectActive||state.StoredEnergy<data.requiredEnergy||world.HasFault)return;
+            if(world.Time+1e-8<state.nextShotAt)return;
+            if(!state.shotPending)
+            {state.shotPending=true;state.nextShotAt=world.Time+Math.Max(0.001,data.outputDelay);return;}
+            if(data.cannonEffect==HexCannonEffect.Attraction)
+            {
+                if(!world.Attraction.Activate(state)) {state.shotPending=false;state.nextShotAt=world.Time+0.1;return;}
+                state.EffectActive=true;
+                CompleteCannon(state,0);
+                return;
+            }
+            var shape=shapes(data.wave);
+            // A cannon attack needs open terrain at every outlet. No charge is spent on a blocked attempt.
+            for(int i=0;i<data.outputs.Length;i++)
+                if(shape==null||shape.ResolveCells(world,state.OutputCell(i),OutputRotation(state,i),data.propagationLength).Count==0)
+                {state.shotPending=false;state.nextShotAt=world.Time+0.1;return;}
+            float sum=0;foreach(float weight in data.outputWeights)sum+=weight;
+            for(int i=0;i<data.outputs.Length;i++)
+                if(!world.TryEmitTurretWave(state.OutputCell(i),OutputRotation(state,i),data.outputEnergy*data.outputWeights[i]/sum,
+                    1,shape,state.lastSettings,data.propagationLength))return;
+            CompleteCannon(state,data.outputEnergy);
+        }
+
+        private void CompleteCannon(HexTurretState state,double outputEnergy)
+        {
+            var data=state.Data;
+            state.StoredEnergy=0;
+            state.LastOutputEnergy=outputEnergy;state.LastOutputTime=world.Time;
+            state.OutputCount++;state.UsesLeft--;state.Collected=0;state.shotPending=false;
+            state.nextShotAt=world.Time+Math.Max(data.attackInterval,data.outputDelay);
+            if(state.UsesLeft<=0)state.CooldownUntil=0;
+        }
+
+        internal static int OutputRotation(HexTurretState state,int index)=>DirectionOf(
+            HexCoordinate.GetNeighborDirection(state.Data.outputs[index]).Rotate(state.Direction));
+
+        internal static int DirectionOf(HexCoordinate offset)
         {
             for(int i=0;i<6;i++)if(HexCoordinate.GetNeighborDirection(1).Rotate(i)==offset)return i;
             return 0;
         }
 
-        public void ResetCooldowns()
+        public bool Repair(HexTurretState state)
         {
-            foreach(var state in states.Values){state.CooldownUntil=0;state.UsesLeft=state.Data.uses;}
+            if(state==null || !state.IsBroken || !states.TryGetValue(state.Cell,out var current) || current!=state)return false;
+            state.CooldownUntil=0;state.UsesLeft=state.Data.uses;state.nextShotAt=world.Time;
+            state.StoredEnergy=0;state.Collected=0;state.inputs.Clear();state.shotPending=false;
+            Version++;return true;
         }
+        public void DebugRepairAll()
+        {
+            foreach(var state in states.Values){state.UsesLeft=state.Data.uses;state.CooldownUntil=0;}
+            Version++;
+        }
+        public void ResetCooldowns() => DebugRepairAll(); // Compatibility for older editor tools; debug only.
         public void ClearStorage()
         {
-            foreach(var state in states.Values){state.StoredEnergy=0;state.Collected=0;state.inputs.Clear();}
+            foreach(var state in states.Values){state.StoredEnergy=0;state.Collected=0;state.inputs.Clear();state.shotPending=false;}
         }
-        public void ClearWaves()
+        public void ClearWaves(bool preserveStorage=false)
         {
-            pending.Clear();
-            foreach(var state in states.Values)state.gates.Clear();
-            ClearStorage();
+            pending.Clear();directedInputs.Clear();
+            foreach(var state in states.Values){CompleteRoute(state);state.routeEnergy=0;state.gates.Clear();state.pendingEmissions=0;state.shotPending=false;}
+            if(!preserveStorage)ClearStorage();
         }
-        internal void Reset(){states.Clear();pending.Clear();Version++;}
+        internal void Reset(){states.Clear();pending.Clear();directedInputs.Clear();Version++;}
     }
 }
 

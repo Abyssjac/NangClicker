@@ -24,4 +24,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: f5386ea4c9a9e004c84071b69bfa9121, type: 2}
   - {fileID: 11400000, guid: 1d16a7d0695d3d6468a5e2685f9eb103, type: 2}
   - {fileID: 11400000, guid: f29cad5462202444c859e17843d81209, type: 2}
+  - {fileID: 11400000, guid: aafbe05307228c941a34ba70e8070a42, type: 2}
+  - {fileID: 11400000, guid: 3f624a7942bd128448d8a78743f6a81a, type: 2}
+  - {fileID: 11400000, guid: 48d82c56164eb86499df579d59c40e9d, type: 2}
   scanFolder: A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs

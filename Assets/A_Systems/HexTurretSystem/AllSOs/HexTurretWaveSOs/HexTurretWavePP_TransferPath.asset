@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 31a7c0c7969eeee40bd4fef6e2aa3387, type: 3}
+  m_Name: HexTurretWavePP_TransferPath
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexTurretWaveProperty
+  enumKey: 5
+  stringKey: 
+  shape: 1
+  oneShot: 1
+  maxOutputEnergy: 100
+  maxPulseHeight: 0.8
+  secondsPerCell: 0.12
+  pulseDuration: 0.4
+  heightCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.5
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  pathEndMode: 2
+  region:
+  - a: 0
+    b: 0
+    c: 0
+  seeds:
+  - offset:
+      a: 0
+      b: 0
+      c: 0
+    delay: 0
+    energyWeight: 1
+  edgeDamping: 0.35
+  absorptionWidth: 1

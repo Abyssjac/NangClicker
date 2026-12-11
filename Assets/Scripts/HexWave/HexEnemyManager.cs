@@ -128,7 +128,7 @@ namespace NangClicker.HexWave
         {
             get
             {
-                if (usePortalWaves) return movingEnemies.Count;
+                if (usePortalWaves || manualSandbox) return movingEnemies.Count;
                 int total = 0;
                 foreach (EnemyStackState stack in stacksByCell.Values)
                     total += stack.Count;
@@ -169,7 +169,7 @@ namespace NangClicker.HexWave
                 return;
 
             RebuildDistanceField();
-            if (usePortalWaves) StartPortalWaves();
+            if (usePortalWaves && !manualSandbox) StartPortalWaves();
             PublishSnapshot();
         }
 
@@ -203,6 +203,7 @@ namespace NangClicker.HexWave
             if (!EnsureWaveManager())
                 return;
 
+            if(manualSandbox){if(!SimulationPaused)TickSandboxEnemies(deltaTime);return;}
             if (observedTopologyVersion != waveManager.TopologyVersion)
                 RebuildDistanceField();
 
@@ -287,6 +288,7 @@ namespace NangClicker.HexWave
 
                 observedTopologyVersion = waveManager.TopologyVersion;
 
+                if(manualSandbox){navigationReady=true;return true;}
                 if (!waveManager.TryGetCellIndex(HexCoordinate.Origin, out int originIndex))
                 {
                     Debug.LogError(
@@ -339,6 +341,7 @@ namespace NangClicker.HexWave
 
         public bool CanBlockTerrainCell(HexCoordinate cell)
         {
+            if(manualSandbox)return !IsSandboxCellOccupied(cell);
             if (stacksByCell.ContainsKey(cell)) return false;
             if (!isActiveAndEnabled) return true;
             if (!EnsureWaveManager()) return false;
@@ -382,7 +385,7 @@ namespace NangClicker.HexWave
         [ContextMenu("Spawn Configured Enemy Wave")]
         public void SpawnConfiguredWaveNow()
         {
-            if (usePortalWaves) return;
+            if (usePortalWaves || manualSandbox) return;
             if (!navigationReady)
                 RebuildDistanceField();
 
@@ -396,7 +399,7 @@ namespace NangClicker.HexWave
         [ContextMenu("Advance Enemy Step")]
         public void AdvanceEnemyStepNow()
         {
-            if (usePortalWaves) return;
+            if (usePortalWaves || manualSandbox) return;
             if (!navigationReady)
                 RebuildDistanceField();
 
@@ -406,7 +409,7 @@ namespace NangClicker.HexWave
         [ContextMenu("Apply Enemy Hurt Step")]
         public void ApplyHurtStepNow()
         {
-            if (usePortalWaves) HurtMovingEnemies();
+            if (usePortalWaves || manualSandbox) HurtMovingEnemies();
             else ApplyWaveDamage();
         }
 
@@ -422,7 +425,7 @@ namespace NangClicker.HexWave
             catchUpWarningIssued = false;
             ResetRandom();
             ResetClock();
-            if (usePortalWaves && Application.isPlaying) StartPortalWaves();
+            if (usePortalWaves && !manualSandbox && Application.isPlaying) StartPortalWaves();
             TargetPointsChanged?.Invoke(targetPointsRemaining, initialTargetPoints);
             PublishSnapshot();
         }

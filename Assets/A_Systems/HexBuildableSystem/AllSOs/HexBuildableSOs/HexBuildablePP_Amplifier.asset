@@ -14,6 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexBuildableProperty
   enumKey: 4
   stringKey: 
+  unlockCost: 30
+  buildCost: 20
+  repairCost: 6
+  repairDuration: 2
   turret: 1
   displayName: Amplifier
   icon: {fileID: 21300000, guid: e93fcd6b6109bd8419a9b8e1293cb4d8, type: 3}

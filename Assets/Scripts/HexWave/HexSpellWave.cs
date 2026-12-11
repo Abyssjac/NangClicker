@@ -47,6 +47,10 @@ namespace NangClicker.HexWave
         private readonly List<Recovery> recoveries = new List<Recovery>();
         private readonly List<WallDefinition> walls = new List<WallDefinition>();
         private readonly HexBoundarySource defaultBoundary;
+        private readonly bool singlePath;
+        private readonly HexCoordinate pathAxis;
+        private static readonly HexBoundarySource UnconnectedSide=new HexBoundarySource(
+            new HexBoundarySettings{mode=HexSpellEdgeMode.Free,absorptionWidth=1},false);
         private readonly HexWaveSettings settings;
         private readonly int[,] neighbors;
         private readonly HexBoundarySource[,] boundaries;
@@ -103,34 +107,22 @@ namespace NangClicker.HexWave
         }
 
         internal HexSpellWave(HexWaveWorld world, HexTurretWaveProperty shape, HexCoordinate origin, int direction,
-            double energy, float sign, HexWaveSettings settings)
+            double energy, float sign, HexWaveSettings settings, int propagationLength=6)
         {
             this.world = world;
             this.settings = settings;
             Origin = origin;
             Direction = (direction % 6 + 6) % 6;
+            singlePath=shape.shape==HexTurretWaveShape.SinglePath;
+            pathAxis=HexCoordinate.GetNeighborDirection(1).Rotate(Direction);
             ChargeDuration = HexSpellProperty.MinimumChargeDuration;
             chargeElapsed = ChargeDuration;
             releasedAt = world.Time;
             Phase = HexCastPhase.Released;
             defaultBoundary = new HexBoundarySource(new HexBoundarySettings
-                { mode = HexSpellEdgeMode.Absorb, damping = shape.edgeDamping, absorptionWidth = shape.absorptionWidth }, false);
-            var allowed = new HashSet<HexCoordinate>();
-            foreach (var offset in shape.region) allowed.Add(origin + offset.Rotate(Direction));
-            var visited = new HashSet<HexCoordinate> { origin };
-            var queue = new Queue<HexCoordinate>();
-            queue.Enqueue(origin);
-            while (queue.Count > 0)
-            {
-                var cell = queue.Dequeue();
-                if (!allowed.Contains(cell) || world.IsBlocked(cell)) continue;
-                cells.Add(cell);
-                for (int d = 0; d < 6; d++)
-                {
-                    var next = cell.GetNeighbor(d);
-                    if (allowed.Contains(next) && visited.Add(next)) queue.Enqueue(next);
-                }
-            }
+                { mode = singlePath?shape.pathEndMode:HexSpellEdgeMode.Absorb,
+                    damping = shape.edgeDamping, absorptionWidth = shape.absorptionWidth }, false);
+            cells.AddRange(shape.ResolveCells(world,origin,Direction,propagationLength));
             cells.Sort();
             for (int i = 0; i < cells.Count; i++) indices.Add(cells[i], i);
             neighbors = new int[cells.Count, 6];
@@ -354,7 +346,10 @@ namespace NangClicker.HexWave
             var seeds = new Dictionary<HexBoundarySource, HashSet<int>>();
             for (int i = 0; i < cells.Count; i++) for (int d = 0; d < 6; d++)
             {
-                var next = cells[i].GetNeighbor(d);
+                var offset=HexCoordinate.GetNeighborDirection(d);
+                if(singlePath&&offset!=pathAxis&&offset!=pathAxis.Rotate(3))
+                {neighbors[i,d]=-1;boundaries[i,d]=UnconnectedSide;continue;}
+                var next = cells[i]+offset;
                 if (!blocked[i] && indices.TryGetValue(next, out int j) && !blocked[j])
                 { neighbors[i, d] = j; boundaries[i, d] = null; continue; }
                 neighbors[i, d] = -1;

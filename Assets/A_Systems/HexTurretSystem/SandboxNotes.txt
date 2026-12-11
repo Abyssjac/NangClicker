@@ -1,104 +1,174 @@
+最新沙盒操作见同目录 SandboxManualNotes.txt：中键锁格、F1 精简面板、手动敌人；本场景已移除门/基地/波次。
+
+当前规则已更新至 2026-12-08。请优先阅读同目录 PolishNotes_1208.txt，其中包含一次性传导、输出上限、素材与音效配置，以及本轮逐文件清单。
+以下保留 2026-12-07 的历史实现记录；建造栏以当前场景 Slots 为准，旧双向物理传导仅为兼容模式。
+
 Hex Wave Turrets / S_SandBox 使用与改动记录
+规则版本：2026-12-07，货币、解锁、耐久修复与聚怪炮台。
 
-入口与当前状态
-打开 Assets/Scenes/S_SandBox.unity，直接 Play。无需额外 Inspector 设置。
-场景包含 661 个 floor、226 个墙体、22 座预设塔、4 个无限血训练目标。
-普通敌人波次默认暂停，玩家仍可移动、施法、建造。原有关卡不变。
-S_SandBox 尚未加入 Build Settings 或包内 SceneManager 的场景注册；编辑器直接运行可用。
+直接运行
+打开 Assets/Scenes/S_SandBox.unity 后 Play。无需 Inspector 设置。
+保留原地图、4 个无限血训练靶、3 个刷怪门与原敌人波次。
+地图仍为 961 个 floor、144 个墙；952 个 floor 可建造，左侧金色连续试验场保持不变。
+本次仅清空开场预放塔和重设建造栏，不重画地图。
+普通敌人仍默认暂停；F1 的 Run normal enemy waves 开启正常敌人。
+货币与解锁只在本轮内有效，重开场景或 Reset sandbox layout 恢复初始状态。
 
-操作
-F1：开发面板开关。Tab：技能 / 建造。1–9 或小键盘：选择。E：旋转建造方向。R：旋转摄像机。
-长按左键吟唱，完成后松开建造；右键可取消吟唱。
-鼠标对准已建造地块，重新按住右键 1 秒拆除；移出目标或松开会中止。
-已发出的波保留；未发出的缓存输出被移除。地块下降完成后恢复导航。
-I：显示/隐藏操作指南。
+建造栏（Tab 切换到 BUILD）
+1 Line Cannon
+2 Amplifier
+3 Reservoir
+4 Fan Cannon
+5 Ring Cannon
+6 Gravity Well（Attractor）
+7 Absorption Wall
+Splitter / Merger / Redirector 仅从此栏移除；保留代码、SO、Prefab、数据库条目和原枚举值。
+RelayWall、旧 SpellTower 也继续保留原始资源，未加入这次建造栏。
+R 旋转摄像机；E 旋转待建塔；1–9 选择；长按 LMB 吟唱、完成后松开提交。
+提前松手 / RMB / Esc 取消。长按 RMB 1 秒拆除；拆除不返款。
+破损塔：选同一种建筑，对准破损塔长按 LMB，读条完成后松开即可付费修复，位置与朝向不变。
 
-开发面板
-Tools：选择 Chain、Split / Merge、Loop、Reservoir，调整输入能量并 Inject。
-这些输入产生真实地形波，不直接修改目标血量或强行调用某座塔。
-可重置伤害统计、技能及塔冷却、清空储能、清除波场、恢复演示布局、暂停、单步。
-Run normal enemy waves 可开启正常敌人压力测试。
-Turret：先在世界中悬停某塔，再移入面板，查看其输入口、输出口、收集数、能量、次数和冷却。
-Targets：先悬停空地再添加无限血目标；可移除目标、重置单体统计、开关原有巡逻目标的移动。
-单格新目标没有巡逻路线，开启 Moving 也不会自行产生路线。
-恢复演示布局会恢复原来的四个目标并清除当前敌人/波场；完整重开 Play 可恢复所有游戏 UI 状态。
+货币与解锁
+初始 60 GOLD，仅 Line Cannon 已解锁。
+Swift / Moss / Granite 每次真实击杀分别奖励 5 / 8 / 12。
+击杀时立即自动入账，随后金色光点带拖尾飞向玩家；抵达不再次结算。
+到达基地、普通移除、重置、无限血训练敌人均不奖励。
+选择锁定槽位后，点击栏上方 UNLOCK 按钮支付一次解锁费；解锁后每次建造仍须另付建造费。
+吟唱开始预留费用，成功建造 / 修复后扣款；取消或位置失效归还预留费用。
+预留中的钱不能被解锁等其他购买重复消费。
+F8 切换无限货币：不修改真实余额，不自动解锁；可以手动免费点击解锁并免费建造、修复。
+切换前已预留的付费仍按原交易处理；无限模式下开始的交易保持免费。
 
-塔型
-Amplifier：接收入波后放大并输出。
-Redirector：改变方向，默认出口相对入射方向转 60 度。
-Splitter：默认两个出口各分得一半能量，而非复制两份完整能量。
-Merger：默认两个不同入口，4 秒窗口内相加；同一入口重复只保留较强输入，不能算第二路。超时按单路释放。
-Reservoir：独立累计三次有效输入，集中输出并进入冷却；不是普通塔的三次输出机会。
-LineCannon / FanCannon / RingCannon：三种释波炮，共用 Cannon 行为，使用不同的真实地形波模板。
-橙色箭头为输入，青色为输出；塔身形状、颜色、字母区分类型；红色表示冷却，顶部显示次数/收集数/剩余秒数。
+原型价格 / 耐久（可继续调整）
+类型             解锁  建造  修复  最大耐久
+Line Cannon       0    25    8      6
+Amplifier        30    20    6     10
+Reservoir        40    30   10      8
+Fan Cannon       60    40   12      5
+Ring Cannon      80    50   15      4
+Gravity Well     70    45   15      4
+Absorption Wall  20    10    -      -
+修复时间默认 2 秒。Absorption Wall 沿用原普通墙规则：不攻击/传输，不按输出次数磨损；保留原 35 秒寿命。
 
-权威数据与规则
-HexWaveWorld.Turrets 保存每座塔的状态；HexTurretVisualManager 读取状态创建表现物。
-所有接收先读取同一物理快照，再统一处理，避免先处理某座塔清除输入后影响其他接收器。
-塔本身始终是固定障碍；只有有效输入端口可转化波。非输入面、冷却时的波按固定边界反射。
-最后一次仍然正常输出。冷却计时包含等待该输出的短延迟；期间不缓存、补发错过的输入。
-同一波持续接触不会按每帧重复触发。幅度充分回落并持续一段时间后重新布防，允许尚存旧波绕回再触发。
-没有连锁跳数、最多圈数或终生增幅能量预算。原有 RelayWall 的旧逻辑为兼容旧场景保留，新塔不使用其跳数截断。
-没有高度硬限制。数值溢出时沙盒会暂停并显示原因，可清波或恢复布局；这不是对回路次数的玩法限制。
+炮塔耐久
+一次成功攻击 / 传输 / 聚怪启动消耗 1 点耐久；能量接收本身不消耗耐久。
+分流器的多分支合为 1 次，Merger 一次合成输出为 1 次，Reservoir 一次收集爆发为 1 次。
+完全被阻挡、未生成输出的传导不消耗耐久；Cannon 出口阻挡保留充能并稍后重试。
+最后一次已排队的输出仍会完成；Gravity Well 最后一次效果会完整持续到结束。
+耐久为 0 后进入 BROKEN，拒绝充能、不输出，仍占格且作为固定墙反射普通物理波。
+不会计时自动修复。修复恢复最大耐久，充能清零；不改变 SO 资产。
+保留原波前捕获 / 安静后重新武装规则，不新增永久波 ID 去重。
+F1 的 DEBUG · repair all broken towers (free) 是明确的开发作弊，仅修复破损塔。
+Reset spell cooldowns 单独重置技能冷却，不免费修复塔。
 
-能量与伤害
-接收采用局部振子的能量估计 E = 0.5*m*v² + 0.5*(kOrigin+6*kNeighbor)*h²。
-达到来波门槛后，在 captureSeconds 窗口中取局部能量峰值；这是原型的强度估计，不是整个波包的严格能量积分。
-转化时清除接触格该波的物理贡献，再在出口生成新波；相邻且端口匹配的两座塔可以直接交接。
-输出总能量 = 接收能量 * energyGain；多出口再按 outputWeights 归一化分配。
-每个种子的等效冲量 J = sqrt(2*m*种子能量)，延迟种子同样由该总能量分配。
-因此 energyGain=64 对应传播损耗前的 8 倍等效冲量，256 对应 16 倍，不是直接增加 64/256 点伤害。
-当前 Amplifier=64，Cannon=256，其余=1；普通塔3次、冷却5秒，接收窗口0.4秒。这些是便于观察的原型参数，尚非平衡定稿。
-伤害仍取已释放波的实际绝对高度，使用 HexEnemyManager 的 minimumDamageHeight / heightDamageScale / enemyHurtStep。
-受控制的蓄力抬升不会被接收器当作物理入波，也不造成伤害。
-训练目标真正无限血，显示总伤害、最大单次伤害、平均 DPS；不使用巨大有限 HP 冒充无限。
+Cannon 充能规则
+storedEnergy = min(requiredEnergy, storedEnergy + receivedEnergy * receptionEfficiency)。
+超过门槛的能量被丢弃，已满充能不会储存下一发的额外余额。
+成功启动后 storedEnergy = 0；固定输出威力仍由 outputEnergy 决定。
+Line / Fan / Ring 的 requiredEnergy 为 60 / 80 / 100，outputEnergy 为 100 / 160 / 220。
+三个输入面 [3,4,5] 共用一个储能；同一宽波前同时接触多个面只结算一个接收事件。
+attackInterval 保留，充满也不能绕过攻击间隔。
+能量估计保留：E = 0.5*m*v² + 0.5*(kOrigin+6*kNeighbor)*h²。
+来波判定、captureSeconds 内峰值、triggerHeight、rearmRatio、rearmSeconds 沿用原实现。
+技能蓄力控制高度、漏斗下沉高度不参与此物理采样。
 
-调参位置
-Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretSOs：8个 HexTurretPP_* 与 HexTurretDB_main。
-HexTurretProperty：端口、输出权重、机会、冷却、接收/重置门槛、接收窗口、延迟、增益、汇流窗口、收集次数、输出波 key。
-端口使用 HexCoordinate 的六邻居编号，随放置 direction 一起旋转；默认 4 是入口侧，1 是前方输出侧。
-Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretWaveSOs：Pulse、Line、Fan、Ring 四个模板与 HexTurretWaveDB_main。
-HexTurretWaveProperty：局部 region、种子 offset / delay / energyWeight、范围边缘吸收参数。
-Assets/A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs：8个同名新建造条目。调整建造吟唱、抬升高度、存续时间和图标。
-Assets/A_Systems/HexEnemySystem/AllSOs/HexEnemySOs/HexEnemyPP_Training.asset：无限血、外观、巡逻移动速度。
-新 DB 已收集条目，并登记到 Assets/A_Systems/AInitGameObject Variant.prefab 的 PropertyDatabaseManager。
-HexWaveManager 中的弹簧、阻尼、质量仍控制真实传播。只为新沙盒设置了较低休眠门槛，未修改原场景或全局阻尼。
+Gravity Well
+也是 Cannon：同样从三个输入面收能，50 能量启动；无自动定时启动。
+默认 radius 4 格、持续 8 秒、水平拉速 0.45 世界单位/秒、最大下沉 0.7、过渡 0.65 秒。
+进入有效区域的敌人停止原朝基地移动，改由聚怪路线接管；不能额外叠加自己的普通移速。
+BFS 从塔周围可通行的相邻格出发；中心塔本身不可行走，敌人聚到最近可达邻格。
+范围受墙体和半径限制，不穿山。地形改变时重新建立距离场。
+移动中接管 / 解除使用原边和进度，不瞬移；解除后从当前位置恢复朝基地寻路。
+无限血训练靶也会被拉动；移动靶结束后重新沿可通行路线加入原巡逻路径。
+重叠聚怪优先保留当前仍有效的归属；首次选择最近的有效中心，避免每步来回切换。
+生效期间可为下一次充能到上限，但不会刷新当前效果的截止时间。
+漏斗只改变独立表面偏移：视觉 / Collider / 角色承载使用相同最终表面。
+普通波仍可在下沉格传播、对敌人造成正常波伤害、触发塔。
+下沉与恢复本身不改变振子高度/速度、物理能量或伤害，不会恢复时产生额外冲击。
+多个漏斗只取更深的偏移，不把深度相加。
+到期平滑恢复；拆除提前结束拉力并平滑恢复；重置立即清空。
+G 标记、紫色漏斗形塔身，输入橙色箭头；聚怪不是定向发射，因此没有误导性的输出箭头。
+V 与建造预览显示同一套可达范围。
 
-代码改动清单（均位于 Assets/Scripts/HexWave）
-新增 HexTurretProperty.cs、HexTurretDatabase.cs：塔定义及枚举查询数据库。
-新增 HexTurretWaveProperty.cs、HexTurretWaveDatabase.cs：输出波模板及数据库。
-新增 HexTurretWorld.cs：端口接收、能量路由、次数/冷却、分流/汇流/储能、输出排队与拆除清理。
-新增 HexTurretVisualManager.cs：形状、颜色、端口箭头、闪烁与状态文字。
-新增 HexSandboxController.cs：开发面板、示例布阵、注波、暂停单步及重置。
-新增 HexSandboxTarget.cs：运行时无限血训练目标、移动及伤害统计。
-新增 Editor/HexTurretVerification.cs：可重复执行的模拟检查。
-修改 HexBuildableProperty.cs：追加8个建造key与Turret类别，引用新塔key；保留旧枚举值。
-修改 HexEnemyProperty.cs：追加Training key与infiniteHealth。
-修改 HexWaveWorld.cs：接入新塔世界、固定边界、每物理子步更新、输出波、清波与非有限数值故障状态。
-修改 HexSpellWave.cs：输出波模板转物理波场、来波采样/消费、数值异常检测。
-修改 HexWaveManager.cs：经中心DB解析新配置，接入世界、清波及训练目标占地检查。
-修改 HexBuildManager.cs：扩展槽位、端口预览、长按右键拆除与重置。
-修改 HexSpellTestUI.cs：按模式显示3个技能或9个建造槽、字母/颜色区分及正确的面板命中范围。
-修改 SpellManager.cs：重置冷却接口，屏蔽开发窗口鼠标穿透。
-修改 HexEnemyManager.cs：可暂停/手动推进敌人模拟，暂停期间仍可更新导航。
-修改 HexEnemyManager.Waves.cs：普通波次中的无限血类型支持，不死亡、不消耗基地血量。
+其他波形
+Amplifier / Redirector / Splitter 继续使用原有限 SinglePath，Propagation Length 默认 6。
+energyGain 是能量倍数，等效冲量/振幅倍数与其平方根对应。
+仍允许前后传播及反射；没有加入新单向模型，也没有改动用户设置的阻尼。
+Cannon 仍用独立 HexTurretWaveProperty，未绑定玩家 Spell SO。
+V 默认关闭，建造预览独立显示。破损塔的 V 范围表示修好后的潜在范围。
 
-资产改动清单
-新增 S_SandBox.unity 与所需深度2.4的 HexColumn_R628_D2400.asset 山体网格。
-新增两套DB、8种塔属性、4种波模板、8个建造属性及Training敌人属性，并生成各自.meta。
-修改 HexBuildableDB_main.asset、HexEnemyDB_main.asset：收集新条目。
-修改 AInitGameObject Variant.prefab：只追加两个DB注册，不额外挂载CameraManager等单例。
-未修改 AbyssToolKit / Packages / Build Settings，未修改现有三门关卡。
-地图生成时的临时 HexSandboxSetup 脚本已移除，不作为运行依赖。
+调参位置（Inspector）
+Assets/A_Systems/HexEconomySystem/AllSOs/HexEconomySOs/HexEconomyPP_Main.asset
+  Initial Currency / Initially Unlocked：本轮初始钱与初始解锁。
+Assets/A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs/HexBuildablePP_<类型>.asset
+  Unlock Cost / Build Cost / Repair Cost / Repair Duration：解锁、建造、修复费用与修复吟唱秒数。
+  Charge Duration / Height / Hold Seconds：原放置吟唱、建筑高度和寿命。
+Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretSOs/HexTurretPP_<类型>.asset
+  Uses：最大耐久（为保持旧资产兼容，字段名继续使用 uses）。
+  Required Energy / Reception Efficiency / Output Energy / Attack Interval：炮台充能与攻击。
+  Energy Gain / Inputs / Outputs / Propagation Length：放大、入口、出口和传导距离。
+  Attractor 的 Attraction Radius / Attraction Seconds / Pull Speed / Sink Depth / Sink Transition Seconds。
+  Cooldown Seconds 仅保留旧序列化兼容，已隐藏，不再控制耐久恢复。
+Assets/A_Systems/HexEnemySystem/AllSOs/HexEnemySOs/HexEnemyPP_<类型>.asset
+  Currency Reward：击杀奖励；Max Health / Move Speed：原血量与移速。
+新 HexEconomyDB_main 已 Collect 并在 AInitGameObject Variant 的 PropertyDatabaseManager 注册一次。
+Manager 按类型从中央注册表获取 DB，再以枚举键获取配置；没有 Inspector 指向具体 DB 的引用。
 
-验证记录
-Tools > Hex Wave > Verify Turret Simulation：250项检查通过。
-覆盖端口旋转、分流能量、放大、最后一次输出、冷却、相邻交接、不同口汇流/超时、三次储能、拆除、同一旧波恢复重入、重置。
-Tools > Hex Wave > Verify Spell Simulation：75,732项现有检查通过。
-Play Mode：22座预设正常建立；4个目标正常加载；实测串联、分流汇流、循环重入、三次储能及环形炮伤害。
-循环测试运行28秒，首座折向塔6次输出，并出现冷却阻挡；不要求所有布局永动。
-在一次4能量输入、约14秒采样中，串联目标累计81伤害；分流目标一次测试25伤害；三次储能测试环形目标累计250伤害。
-这些结果受位置、采样时长、设置影响，只证明机制与实际伤害链路连通。
-Play Mode验证拆除后塔状态移除且地块恢复、统计及冷却重置、正常敌人开启后4个敌人移动且导航有效。
-实际鼠标长按/键盘操作仍建议按以上操作顺序做一次手动体验检查；自动化验证重点在权威逻辑和运行结果。
-最终场景缺失脚本为0，编译错误为0。MCP截图工具曾产生PlayerLoop递归错误，堆栈来自其ScreenshotUtility，未修改该包。
+验证
+Tools > Hex Wave > Verify Turret Simulation：539 项通过。
+Tools > Hex Wave > Verify Economy And Attraction：184 项通过。
+Play Mode：验证付费建造/取消/修复、破损拒绝输入、拆除无返款、锁定限制、无限模式保留余额、
+实际 Unlock 按钮结算、位置失效退款、重置取消预留、真实伤害击杀只奖励一次、无限敌人不奖励、
+金色拖尾对象生成、移动中敌人的聚怪接管/配置速度/解除、训练敌人聚怪与下沉无伤害。
+检查运行画面：货币 HUD、价格/锁定、选择高亮、快捷键排版、聚怪塔与 V 范围。
+普通波在漏斗内传播与伤害与无漏斗对照一致，由纯模拟验证覆盖。
+数据库类型注册唯一，经济配置 1 条，炮塔 9 条（包含保留类型）、建造配置包含新 Attractor。
+新增逻辑无编译/运行错误。停止 Play 时原包 MyGameSystem 的生命周期 Severe Error 日志仍可能出现；
+该包原逻辑未修改。S_SandBox 未登记包内 SceneManager 的自动加载提示也保留。
+
+建议手动体验
+1. Play，Tab 打开建造栏，确认 60 GOLD 且只解锁 1。
+2. 选 1，金色地面长按 LMB，提前松开不扣款；读满松开扣 25。
+3. F8 后逐个解锁，放 Amplifier 和 Cannon，用 F1 注波或玩家技能测试组合。
+4. 重复触发直到 BROKEN；选同类型对准它吟唱修复，检查余额、耐久和清零充能。
+5. 选 6 放 Gravity Well，充能，F1 开启敌人波或在附近加训练敌人，观察聚怪与漏斗。
+6. 关闭 F8；击杀普通敌人确认金额和拖尾；拆除、重置、训练靶不产钱。
+
+本次文件清单（关联 .meta 为 Unity 自动生成的导入标识）
+新增脚本：
+  Assets/Scripts/HexWave/HexWallet.cs：轮内钱包、解锁集、预留/提交/取消交易。
+  Assets/Scripts/HexWave/HexEconomyProperty.cs：初始资金与解锁配置类型。
+  Assets/Scripts/HexWave/HexEconomyDatabase.cs：经济配置 DB 类型。
+  Assets/Scripts/HexWave/HexEconomyManager.cs：配置解析、F8、击杀到账和追踪玩家的拖尾反馈。
+  Assets/Scripts/HexWave/HexAttractionWorld.cs：定时聚怪场、可达距离场、独立漏斗表面偏移。
+  Assets/Scripts/HexWave/Editor/HexEconomyVerification.cs：经济与聚怪对照/边界验证。
+修改脚本：
+  Assets/Scripts/HexWave/HexBuildableProperty.cs：追加 Attractor 键，费用与修复时间。
+  Assets/Scripts/HexWave/HexTurretProperty.cs：追加 Attractor 键、Cannon 效果分类和聚怪参数，说明耐久。
+  Assets/Scripts/HexWave/HexTurretWorld.cs：储能封顶/清空、成功输出磨损、破损/修复、定时聚怪启动。
+  Assets/Scripts/HexWave/HexWaveWorld.cs：统一创建、推进、重置聚怪世界。
+  Assets/Scripts/HexWave/HexWaveManager.cs：将漏斗偏移纳入权威表面，不加入伤害。
+  Assets/Scripts/HexWave/HexBuildManager.cs：七格栏、解锁限制、事务、同类型修复与取消清理。
+  Assets/Scripts/HexWave/HexEnemyProperty.cs：货币掉落配置。
+  Assets/Scripts/HexWave/HexEnemyManager.Waves.cs：聚怪接管与恢复、真实击杀奖励、无限血统计初始化。
+  Assets/Scripts/HexWave/HexSandboxTarget.cs：训练靶聚怪与墙体感知巡逻。
+  Assets/Scripts/HexWave/HexSpellTestUI.cs：货币、锁定、价格、解锁按钮、快捷键排版。
+  Assets/Scripts/HexWave/HexTurretVisualManager.cs：耐久/破损显示与 Gravity Well 塔身。
+  Assets/Scripts/HexWave/HexTurretRangeRenderer.cs：聚怪范围与真实可达区域共用查询。
+  Assets/Scripts/HexWave/HexSandboxController.cs：明确区分技能冷却重置和免费修复，加入无限货币开关。
+  Assets/Scripts/HexWave/Editor/HexTurretPropertyEditor.cs：按 Cannon 效果显示参数并更新说明。
+  Assets/Scripts/HexWave/Editor/HexTurretVerification.cs：替换旧自动恢复/保留余能预期，保留旧类型测试。
+新增配置：
+  Assets/A_Systems/HexEconomySystem/AllSOs/HexEconomySOs/HexEconomyPP_Main.asset：60 初始钱，Line Cannon 解锁。
+  Assets/A_Systems/HexEconomySystem/AllSOs/HexEconomySOs/HexEconomyDB_main.asset：完整收集经济配置。
+  Assets/A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs/HexBuildablePP_Attractor.asset：Gravity Well 建造/修复。
+  Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretSOs/HexTurretPP_Attractor.asset：Gravity Well 参数。
+修改配置：
+  HexBuildableDB_main.asset / HexTurretDB_main.asset：各新增收录 Attractor。
+  HexBuildablePP_LineCannon / Amplifier / Reservoir / FanCannon / RingCannon / AbsorbWall.asset：费用与修复参数。
+  HexTurretPP_LineCannon / Amplifier / Reservoir / FanCannon / RingCannon.asset：原型耐久配置及新字段序列化。
+  HexEnemyPP_Swift / Moss / Granite / Training.asset：5 / 8 / 12 / 0 掉落。
+  Assets/A_Systems/AInitGameObject Variant.prefab：注册一次 HexEconomyDatabase。
+  Assets/Scenes/S_SandBox.unity：添加 HexEconomyManager，七格建造栏，清空开场预放塔。
+  本文件：更新规则、调参、验证和清单。
+没有修改 AbyssToolKit、Packages 或 ProjectSettings。没有删除任何既有塔资产。

@@ -5,10 +5,13 @@ using UnityEngine;
 
 namespace NangClicker.HexWave.Editor
 {
-    public sealed class HexGridPainterWindow : EditorWindow
+    public sealed partial class HexGridPainterWindow : EditorWindow
     {
-        private enum Layer { Structure, Surface }
-        private enum StructureBrush { Select, Floor, Wall, Erase, Height, Buildable }
+        private enum Layer { Structure, Surface, Turrets }
+        [SerializeField] private Key_HexBuildablePP turretBrush=Key_HexBuildablePP.OmniSplitter;
+        [SerializeField,Range(0,5)] private int turretDirection;
+                private HexInitialTurretLayout Layout=>manager!=null?manager.GetComponent<HexInitialTurretLayout>():null;
+        private enum StructureBrush { Select=0, Floor=1, Wall=2, Height=4, Buildable=5 }
         [SerializeField] private HexWaveManager manager;
         [SerializeField] private Layer layer;
         [SerializeField] private StructureBrush structureBrush = StructureBrush.Floor;
@@ -22,7 +25,8 @@ namespace NangClicker.HexWave.Editor
         private readonly Dictionary<HexCoordinate, HexCellView> cells = new Dictionary<HexCoordinate, HexCellView>();
         private readonly HashSet<HexCoordinate> stroke = new HashSet<HexCoordinate>();
         private HexCoordinate selected;
-        private bool painting, geometryChanged, changed;
+        private bool painting, geometryChanged, changed, erasing;
+        private int strokeButton=-1;
         private int undoGroup;
         private Rect mapRect;
         private Vector2 inspectorScroll;
@@ -40,11 +44,13 @@ namespace NangClicker.HexWave.Editor
         private void OnEnable()
         {
             if (canvas == null) canvas = new HexEditorCanvasView();
+            wantsMouseMove=true;
+            if((int)structureBrush==3)structureBrush=StructureBrush.Select;
             SceneView.duringSceneGui += OnSceneGUI; Undo.undoRedoPerformed += UndoRedo;
             RefreshCache();
         }
         private void OnDisable() { EndStroke(); SceneView.duringSceneGui -= OnSceneGUI; Undo.undoRedoPerformed -= UndoRedo; }
-        private void OnLostFocus() => EndStroke();
+        private void OnLostFocus(){EndStroke();sceneRightPending=false;canvasHoveredCell=null;}
         private void UndoRedo()
         {
             RefreshCache(); if (manager != null && !Application.isPlaying) manager.RebuildGrid();
@@ -58,12 +64,13 @@ namespace NangClicker.HexWave.Editor
         }
         private void OnGUI()
         {
+            if(Event.current.type==EventType.MouseLeaveWindow || Event.current.isMouse&&!mapRect.Contains(Event.current.mousePosition))canvasHoveredCell=null;
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 EditorGUI.BeginChangeCheck();
                 var next = (HexWaveManager)EditorGUILayout.ObjectField(manager, typeof(HexWaveManager), true, GUILayout.Width(260));
                 if (EditorGUI.EndChangeCheck()) { EndStroke(); manager = next; RefreshCache(); FrameMap(); }
-                layer = (Layer)GUILayout.Toolbar((int)layer, new[] { "Structure", "Surface / Material" }, GUILayout.Width(330));
+                layer = (Layer)GUILayout.Toolbar((int)layer, new[] { "Structure", "Surface / Material", "Turrets" }, GUILayout.Width(330));
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Frame Map", EditorStyles.toolbarButton)) FrameMap();
                 if (GUILayout.Button("Reset View", EditorStyles.toolbarButton)) canvas.Reset();
@@ -77,7 +84,7 @@ namespace NangClicker.HexWave.Editor
                 using (new EditorGUILayout.VerticalScope(GUILayout.Width(270))) DrawInspector();
                 using (new EditorGUILayout.VerticalScope())
                 {
-                    GUILayout.Label("Wheel: zoom | MMB: pan | LMB: paint | one undo per stroke", EditorStyles.miniLabel);
+                    GUILayout.Label("Wheel: zoom | MMB: pan | LMB: paint | RMB: erase | Hover turret + E: rotate", EditorStyles.miniLabel);
                     mapRect = GUILayoutUtility.GetRect(300, 300, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
                     DrawCanvas(mapRect);
                 }
@@ -87,23 +94,38 @@ namespace NangClicker.HexWave.Editor
         {
             inspectorScroll = EditorGUILayout.BeginScrollView(inspectorScroll);
             EditorGUILayout.LabelField("Brush", EditorStyles.boldLabel);
-            brushRadius = EditorGUILayout.IntSlider("Radius (hex steps)", brushRadius, 0, 5);
+            brushRadius = EditorGUILayout.IntSlider("Brush Radius (hex steps)", brushRadius, 0, 5);
+            EditorGUILayout.HelpBox("Brush Radius: 0 = 1 hex, 1 = 7 hexes, 2 = 19 hexes. This does not change turret attack range.",MessageType.None);
             if (layer == Layer.Structure)
             {
-                structureBrush = (StructureBrush)GUILayout.Toolbar((int)structureBrush, new[] { "Select", "Floor", "Wall", "Erase", "Height", "Buildable" });
+                var brushes=new[]{StructureBrush.Select,StructureBrush.Floor,StructureBrush.Wall,StructureBrush.Height,StructureBrush.Buildable};
+                int brushIndex=System.Array.IndexOf(brushes,structureBrush);
+                structureBrush=brushes[GUILayout.Toolbar(Mathf.Max(0,brushIndex),new[]{"Select","Floor","Wall","Height","Buildable"})];
                 if (structureBrush == StructureBrush.Wall)
                 {
                     wallResponse = (Key_HexBoundaryProfilePP)EditorGUILayout.EnumPopup("Wall response", wallResponse);
-                    wallHeight = EditorGUILayout.FloatField("Top offset", wallHeight);
-                    wallDepth = Mathf.Max(0.05f, EditorGUILayout.FloatField("Column depth", wallDepth));
-                    EditorGUILayout.HelpBox("Top offset is relative to the floor. Depth extends downward without changing the top. Fixed / Absorb / Amplify only.", MessageType.None);
+                    wallHeight = EditorGUILayout.FloatField("Wall Top Offset", wallHeight);
+                    wallDepth = Mathf.Max(0.05f, EditorGUILayout.FloatField("Column Depth", wallDepth));
+                    EditorGUILayout.HelpBox("Wall Top Offset sets the top to a value relative to the floor. Column Depth extends downward without raising the top.", MessageType.None);
                 }
                 else if (structureBrush == StructureBrush.Height)
                 {
-                    heightDelta = EditorGUILayout.FloatField("Height delta (+ / -)", heightDelta);
+                    EditorGUILayout.LabelField("Height Change Per Stroke");
+                    heightDelta = EditorGUILayout.FloatField(heightDelta);
                     if (!Finite(heightDelta)) heightDelta = 0;
                     EditorGUILayout.HelpBox("Existing walls only. Adds the delta once per cell per stroke. Floors and empty cells are skipped. Depth, surface and wall response stay unchanged.", MessageType.None);
                 }
+            }
+            else if(layer==Layer.Turrets)
+            {
+                turretBrush=(Key_HexBuildablePP)EditorGUILayout.EnumPopup("Turret type",turretBrush);
+                turretDirection=EditorGUILayout.IntSlider("Placement Direction",turretDirection,0,5);
+                EditorGUILayout.LabelField("Placement angle",(turretDirection*60)+" degrees clockwise");
+                if(GUILayout.Button("Rotate Placement 60 degrees"))turretDirection=(turretDirection+1)%6;
+                                EditorGUILayout.HelpBox("LMB places/replaces; RMB removes only the turret. Hover a turret + E rotates that turret; E over empty ground rotates the placement preview. Brush Radius never changes attack range.",MessageType.Info);
+                EditorGUILayout.LabelField("Initial turrets",Layout!=null?Layout.Entries.Count.ToString():"0");
+                if(Application.isPlaying&&Layout!=null&&GUILayout.Button("Restore Initial Layout"))Layout.RestoreInitialLayout();
+
             }
             else
             {
@@ -125,9 +147,9 @@ namespace NangClicker.HexWave.Editor
             {
                 EditorGUILayout.LabelField("Role", cell.IsWall ? "Wall" : cell.IsBuildableFloor ? "Buildable Floor" : "Floor");
                 EditorGUILayout.LabelField("Surface", cell.Surface.ToString());
-                EditorGUILayout.LabelField("Top / depth", cell.WallTopHeight.ToString("0.###") + " / " + cell.ColumnDepth.ToString("0.###"));
+                EditorGUILayout.LabelField("Wall top / column depth", cell.WallTopHeight.ToString("0.###") + " / " + cell.ColumnDepth.ToString("0.###"));
                 if (layer == Layer.Structure && structureBrush == StructureBrush.Height && cell.IsWall)
-                    EditorGUILayout.LabelField("Next top offset", (cell.WallTopHeight + heightDelta).ToString("0.###"));
+                    EditorGUILayout.LabelField("Height preview", cell.WallTopHeight.ToString("0.###")+" -> "+(cell.WallTopHeight + heightDelta).ToString("0.###"));
                 if (GUILayout.Button("Select Scene Object")) Selection.activeGameObject = cell.gameObject;
                 if (GUILayout.Button("Apply current brush to selected"))
                 { BeginStroke(); Stamp(selected); EndStroke(); }
@@ -151,7 +173,12 @@ namespace NangClicker.HexWave.Editor
         }
         private void DrawCanvas(Rect rect)
         {
-            var e = Event.current; int control = GUIUtility.GetControlID(84113, FocusType.Passive);
+            var e = Event.current;
+            if(e.isMouse)canvasHoveredCell=rect.Contains(e.mousePosition)?FromScreen(e.mousePosition,rect):(HexCoordinate?)null;
+            if(e.type==EventType.MouseLeaveWindow)canvasHoveredCell=null;
+            if(canvasHoveredCell.HasValue)HandleRotationKey(e,canvasHoveredCell.Value);
+            if(e.type==EventType.MouseMove)Repaint();
+            int control = GUIUtility.GetControlID(84113, FocusType.Passive);
             if (e.type == EventType.ScrollWheel && rect.Contains(e.mousePosition))
             { canvas.ZoomAt(e.mousePosition, rect, BaseScale, e.delta.y); e.Use(); Repaint(); }
             if (e.type == EventType.MouseDown && e.button == 2 && rect.Contains(e.mousePosition)) { GUIUtility.hotControl = control; e.Use(); }
@@ -184,14 +211,15 @@ namespace NangClicker.HexWave.Editor
                     GUI.Label(new Rect(p.x-9,p.y-10,50,22),label,EditorStyles.whiteLabel);
                 }
             }
+            DrawInitialTurrets(rect,radius);
             Handles.EndGUI(); GUI.EndClip();
-            if (!Application.isPlaying && e.type == EventType.MouseDown && e.button==0 && rect.Contains(e.mousePosition))
-            { GUIUtility.hotControl=control; BeginStroke(); PaintArea(FromScreen(e.mousePosition,rect)); e.Use(); }
-            else if(e.type==EventType.MouseDrag && e.button==0 && painting && GUIUtility.hotControl==control)
+            if (!Application.isPlaying && e.type == EventType.MouseDown && (e.button==0 || e.button==1&&layer!=Layer.Surface) && rect.Contains(e.mousePosition))
+            { GUIUtility.hotControl=control; StartPaint(FromScreen(e.mousePosition,rect),e.button); e.Use(); }
+            else if(e.type==EventType.MouseDrag && e.button==strokeButton && painting && GUIUtility.hotControl==control)
             { PaintArea(FromScreen(e.mousePosition,rect)); e.Use(); }
-            else if(e.type==EventType.MouseUp && e.button==0 && painting)
+            else if(e.type==EventType.MouseUp && e.button==strokeButton && painting)
             { EndStroke(); if(GUIUtility.hotControl==control) GUIUtility.hotControl=0; e.Use(); }
-            if (painting && e.rawType == EventType.MouseUp && e.button == 0) EndStroke();
+            if (painting && e.rawType == EventType.MouseUp && e.button == strokeButton) EndStroke();
         }
         private static Vector3[] HexPoints(Vector2 p,float radius)
         {
@@ -202,7 +230,7 @@ namespace NangClicker.HexWave.Editor
         private void BeginStroke()
         {
             if(painting)return; painting=true; stroke.Clear(); geometryChanged=changed=false;
-            Undo.IncrementCurrentGroup(); undoGroup=Undo.GetCurrentGroup(); Undo.SetCurrentGroupName("Paint Hex "+layer);
+            Undo.IncrementCurrentGroup(); undoGroup=Undo.GetCurrentGroup(); Undo.SetCurrentGroupName((erasing?"Erase Hex ":"Paint Hex ")+layer);
         }
         private void PaintArea(HexCoordinate center)
         {
@@ -216,6 +244,8 @@ namespace NangClicker.HexWave.Editor
             if (Application.isPlaying) return;
             if(!stroke.Add(c)||manager==null)return;
             bool exists=cells.TryGetValue(c,out var cell)&&cell!=null;
+            if(erasing){EraseAt(c);return;}
+            if(layer==Layer.Turrets){PaintTurret(c,cell);return;}
             if(layer==Layer.Surface)
             {
                 var profile=HexTerrainAuthoring.Resolve(surface); if(!exists||profile==null)return;
@@ -235,8 +265,6 @@ namespace NangClicker.HexWave.Editor
                 HexTerrainAuthoring.Apply(cell,false);
                 changed=true; return;
             }
-            if(structureBrush==StructureBrush.Erase)
-            {if(exists){Undo.DestroyObjectImmediate(cell.gameObject);cells.Remove(c);geometryChanged=changed=true;} return;}
             if(structureBrush==StructureBrush.Wall && HexSpellSceneSetup.ResolveProfile(wallResponse)==null)return;
             if(!exists)
             {
@@ -253,24 +281,25 @@ namespace NangClicker.HexWave.Editor
             if(structureBrush==StructureBrush.Wall)
             {
                 var profile=HexSpellSceneSetup.ResolveProfile(wallResponse); if(profile==null)return;
-                cell.SetWallResponse(profile.Settings); cell.SetWallShape(wallHeight,wallDepth);
+                RemoveInitialTurret(c);cell.SetWallResponse(profile.Settings); cell.SetWallShape(wallHeight,wallDepth);
             }
             else
             {
                 cell.SetWall(false);
                 cell.SetBuildableFloor(structureBrush == StructureBrush.Buildable);
+                if(!cell.IsBuildableFloor)RemoveInitialTurret(c);
             }
             HexTerrainAuthoring.Apply(cell); geometryChanged=changed=true;
         }
         private void EndStroke()
         {
-            if(!painting)return; painting=false;
+            if(!painting)return; painting=false;erasing=false;strokeButton=-1;
             if(manager!=null&&changed)
             {
                 if(geometryChanged){manager.RebuildGrid();HexWaveEditorVisuals.RefreshBoundaryPreview(manager);}
                 EditorSceneManager.MarkSceneDirty(manager.gameObject.scene); SceneView.RepaintAll();
             }
-            Undo.CollapseUndoOperations(undoGroup); stroke.Clear(); changed=geometryChanged=false;
+            Undo.FlushUndoRecordObjects();Undo.CollapseUndoOperations(undoGroup); stroke.Clear(); changed=geometryChanged=false;
         }
         private void FrameMap()
         {
@@ -286,7 +315,9 @@ namespace NangClicker.HexWave.Editor
         private void OnSceneGUI(SceneView view)
         {
             if(manager==null||Application.isPlaying||!paintInScene)return;
-            var e=Event.current;if(e.alt)return;
+            DrawInitialTurretsInScene();
+            var e=Event.current;if(e.type==EventType.MouseLeaveWindow)sceneHoveredCell=null;
+            if(e.alt){sceneRightPending=false;return;}
             var ray=HandleUtility.GUIPointToWorldRay(e.mousePosition);
             HexCoordinate c;
             if(manager.TryRaycastCell(ray,out var cell,out _)) c=cell.Coordinate;
@@ -296,6 +327,10 @@ namespace NangClicker.HexWave.Editor
                 if(!plane.Raycast(ray,out float t))return;
                 c=HexCoordinate.FromLocalPosition(manager.CellsRoot.InverseTransformPoint(ray.GetPoint(t)),manager.Spacing);
             }
+            if(HandleSceneRightErase(view,e,c))return;
+            if(e.isMouse){sceneHoveredCell=c;hoveredSceneView=view.GetInstanceID();}
+            if(e.type==EventType.MouseLeaveWindow)sceneHoveredCell=null;
+            if(sceneHoveredCell.HasValue&&hoveredSceneView==view.GetInstanceID())HandleRotationKey(e,sceneHoveredCell.Value);
             Vector3 center=cells.TryGetValue(c,out var existing)&&existing!=null?existing.SurfacePoint:
                 manager.CellsRoot.TransformPoint(c.ToLocalPosition(manager.Spacing,HexColumnMeshBuilder.TopDatum));
             var points=new Vector3[7];float radius=manager.CellPrefab!=null?manager.CellPrefab.ColumnRadius:0.6f;
@@ -309,7 +344,7 @@ namespace NangClicker.HexWave.Editor
             }
             if(layer==Layer.Structure&&structureBrush==StructureBrush.Select)return;
             HandleUtility.AddDefaultControl(GUIUtility.GetControlID(FocusType.Passive));
-            if(e.type==EventType.MouseDown&&e.button==0){BeginStroke();PaintArea(c);e.Use();}
+            if(e.type==EventType.MouseDown&&e.button==0){StartPaint(c,0);e.Use();}
             else if(e.type==EventType.MouseDrag&&e.button==0&&painting){PaintArea(c);e.Use();}
             else if(e.type==EventType.MouseUp&&e.button==0&&painting){EndStroke();e.Use();}
         }

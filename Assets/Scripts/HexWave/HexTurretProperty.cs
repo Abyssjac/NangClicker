@@ -4,8 +4,9 @@ using UnityEngine;
 
 namespace NangClicker.HexWave
 {
-    public enum Key_HexTurretPP { None, Amplifier, Redirector, Splitter, Merger, Reservoir, LineCannon, FanCannon, RingCannon }
-    public enum HexTurretKind { Amplifier, Redirector, Splitter, Merger, Reservoir, Cannon }
+    public enum Key_HexTurretPP { None, Amplifier, Redirector, Splitter, Merger, Reservoir, LineCannon, FanCannon, RingCannon, Attractor, OmniSplitter, RotaryRouter }
+    public enum HexCannonEffect { Wave, Attraction }
+    public enum HexTurretKind { Amplifier, Redirector, Splitter, Merger, Reservoir, Cannon, RotaryRouter }
 
     [CreateAssetMenu(fileName="HexTurretPP_", menuName="AllProperties/HexTurretProperty")]
     public sealed class HexTurretProperty : EnumStringKeyedProperty<Key_HexTurretPP>
@@ -17,9 +18,10 @@ namespace NangClicker.HexWave
         public int[] inputs = { 4 };
         public int[] outputs = { 1 };
         public float[] outputWeights = { 1 };
-        [Header("Shared availability")]
+        [Header("Durability (successful outputs before breaking)")]
+        [Tooltip("Maximum durability. No automatic recovery; repair with the same buildable type.")]
         [Min(1)] public int uses = 3;
-        [Min(0.01f)] public float cooldownSeconds = 5;
+        [HideInInspector, Min(0.01f)] public float cooldownSeconds = 5; // Legacy data; no automatic repair.
         [Header("Wave-front detection")]
         [Tooltip("Equivalent local wave amplitude needed to detect an incoming front. Controlled spell lifts are excluded.")]
         [Min(0.0001f)] public float triggerHeight = 0.008f;
@@ -29,9 +31,24 @@ namespace NangClicker.HexWave
         [Min(0.01f)] public float captureSeconds = 0.4f;
         [Header("Output")]
         [Min(0)] public float outputDelay = 0.035f;
-        [Tooltip("Energy multiplier. Equivalent impulse/amplitude scales with its square root: 64 means 8x before propagation losses.")]
+        [Tooltip("Transport energy multiplier; Cannon ignores this and uses outputEnergy. Equivalent impulse scales with the square root of this value.")]
         [Min(0.01f)] public float energyGain = 1;
         public Key_HexTurretWavePP wave = Key_HexTurretWavePP.Pulse;
+        [Tooltip("For SinglePath output: number of floor cells, counting the outlet's adjacent cell as 1.")]
+        [Min(1)] public int propagationLength = 6;
+        [Header("Cannon charging (independent of output energy)")]
+        [Min(0.0001f)] public float requiredEnergy = 1;
+        [Range(0,1)] public float receptionEfficiency = 1;
+        [Min(0.0001f)] public float outputEnergy = 100;
+        [Tooltip("Minimum time between successful cannon attacks, Charge is capped at Required Energy and cleared on activation.")]
+        [Min(0.01f)] public float attackInterval = 0.5f;
+        public HexCannonEffect cannonEffect;
+        [Header("Attraction cannon")]
+        [Min(1)] public int attractionRadius = 4;
+        [Min(0.01f)] public float attractionSeconds = 8;
+        [Min(0.01f)] public float pullSpeed = 0.45f;
+        [Min(0)] public float sinkDepth = 0.65f;
+        [Min(0.01f)] public float sinkTransitionSeconds = 0.6f;
         [Header("Merger / Reservoir")]
         [Min(0.01f)] public float mergeWindow = 0.6f;
         [Min(1)] public int collectCount = 3;
@@ -46,6 +63,13 @@ namespace NangClicker.HexWave
                 !HexSpellProperty.Finite(outputDelay) || outputDelay<0 || !HexSpellProperty.Finite(rearmRatio) || rearmRatio<=0 || rearmRatio>=1)
                 error="Invalid timing or gain.";
             if(error!=null)return false;
+            if(propagationLength<1 || (kind==HexTurretKind.Cannon&&(!Positive(requiredEnergy)||!Positive(outputEnergy)||
+                !Positive(attackInterval)||!HexSpellProperty.Finite(receptionEfficiency)||receptionEfficiency<0||receptionEfficiency>1)))
+            {error="Invalid path length or cannon charging settings.";return false;}
+            if(cannonEffect==HexCannonEffect.Attraction && (kind!=HexTurretKind.Cannon || attractionRadius<1 || !Positive(attractionSeconds) || !Positive(pullSpeed) || !Positive(sinkTransitionSeconds) || !HexSpellProperty.Finite(sinkDepth) || sinkDepth<0))
+            {error="Invalid attraction settings.";return false;}
+            if(kind==HexTurretKind.RotaryRouter && (inputs.Length!=5 || outputs.Length!=1 || Array.IndexOf(inputs,outputs[0])>=0))
+            {error="Rotary Router needs five inlets and one distinct outlet.";return false;}
             var ports=new System.Collections.Generic.HashSet<int>();
             foreach(int d in inputs)if(d<0||d>5||!ports.Add(d)){error="Inputs must be unique hex directions.";return false;}
             ports.Clear();

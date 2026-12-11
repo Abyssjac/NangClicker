@@ -1,0 +1,152 @@
+最新沙盒操作见同目录 SandboxManualNotes.txt：中键锁格、F1 精简面板、手动敌人；本场景已移除门/基地/波次。
+
+2026-12-08：角色/敌人素材、游戏音效与一次性定向传导
+直接打开 Assets/Scenes/S_SandBox.unity 运行。无需 Inspector 设置。
+保留当前场景的 Slots 顺序；本次没有添加/移除建造栏条目，没有删除旧塔/旧素材。
+当前场景 Slots 为 Amplifier、Splitter、Attractor、LineCannon、FanCannon、RingCannon、AbsorbWall。
+货币规则仍是初始只解锁 LineCannon；F8 可开启无限货币，再手动点击解锁其它类型。
+没有调整现有敌人血量、速度、奖励、塔 Energy Gain、Cannon 门槛/输出和场景弹簧阻尼。
+
+角色
+ChantVisualController 的 Idle Portrait 已替换 Char_Idle_0；Chant Frames 为 Char_Chant_0～8。
+Portrait Frames Per Second 默认 9，可在场景 Hex Wave Test 对象的 Inspector 修改。
+技能/建造/修复吟唱共用；READY 尚未松手也继续循环；释放/取消后回到 Idle。
+帧率独立于 Charge Duration，不会把 2 秒和 10 秒技能的角色动作拉成不同速度。
+Idle 与所有吟唱帧使用相同画布尺寸和 UI 位置，暂停时帧动画暂停。
+世界中的玩家 Sprite 不在此次替换范围。
+
+敌人
+HexEnemyPP_Swift → Goblin（12 HP，速度 0.55，奖励 5）
+HexEnemyPP_Moss → Slime（22 HP，速度 0.38，奖励 8）
+HexEnemyPP_Granite → Spellbook（46 HP，速度 0.25，奖励 12）
+Training 复用 Slime，无限血与无奖励逻辑保留。
+在新源图的透明 Alpha 范围下计算脚底 Pivot 与 Visible Height Fraction，使可见高度仍由原 Visual Size 控制。
+血条放在角色可见高度之上；训练靶不再额外染成蓝绿色。
+修改的图像导入设置仅是新三张素材的 .meta，没有改写原图像像素。
+
+游戏音效
+统一配置：
+Assets/A_Systems/HexAudioSystem/AllSOs/HexGameplayAudioSOs/HexGameplayAudioPP_Default.asset
+  Walking / Coin Collected / Enemy Defeated / Build Complete 是枚举索引。
+索引定义：
+Assets/A_Systems/HexSpellSystem/AllSOs/HexSpellSfxSOs/HexSpellSfxPP_<索引>.asset
+  Cue 指向 Abyss.Audio.SfxCue。
+实际播放配置：
+Assets/A_Systems/HexAudioSystem/SfxCues/Sfx_<索引>.asset
+  Clips、Volume、Loop、Cooldown、Max Concurrent 可调整。
+  Walking → walk_a.ogg（循环，音量 0.30）
+  CoinCollected → ResourceGet.wav（音量 0.60）
+  EnemyDefeated → enemy_die.ogg（音量 0.50）
+  BuildComplete → hex_rise.ogg（音量 0.65）
+仍使用场景原有 Abyss.Audio.AudioManager 的声音池，没有新增第二个播放器。
+脚步读取 CharacterController 的实际水平位移；地块竖直承载不触发，停步/暂停后淡出。
+击杀时播死亡音并立即入账；金币拖尾抵达玩家时播收集音，不再次加钱。
+建造/修复成功播 hex_rise，替换该动作的通用法术释放音，避免双响；取消仍保留原取消反馈。
+原吟唱 Loop / Ready / Release / Cancel 配置不变。
+音效并发与短冷却由 SfxCue 控制；金币超时清理、重置、训练靶移除不触发收集/死亡音。
+HexGameplayAudioDB_main 已收集并在 AInitGameObject Variant 注册一次；现有 HexSpellSfxDB_main 收录 8 个索引。
+
+定向传导
+Amplifier / Splitter / Redirector 继续引用原 TransferPath，但现在启用 One Shot：
+Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretWaveSOs/HexTurretWavePP_TransferPath.asset
+  One Shot：开启。
+  Max Output Energy：100（本次总输出上限，分流前处理）。
+  Max Pulse Height：0.8（每条脉冲的峰值高度上限）。
+  Seconds Per Cell：0.12（相邻格依次开始的间隔）。
+  Pulse Duration：0.4（单格完成升起/落下的时间）。
+  Height Curve：0 → 1 → 0 的平滑单峰。
+塔自身的 Energy Gain、Inputs、Outputs、Output Weights、Propagation Length 仍在各自 HexTurretPP_<类型> 中。
+默认 Amplifier Energy Gain 仍为 64；输出总能量 = min(输入能量 × Energy Gain, Max Output Energy)。
+计算时先限制乘法输入，避免极大输入先发生溢出。
+Redirector 改变方向并保持能量（默认 Gain 1），同样遵守上限。
+Splitter 先限制总量，再按权重分配；等权三个分支各占三分之一，不复制三份完整能量。
+沿途每格使用相同的本分支逻辑能量，不再按距离和阻尼减少。
+单条峰值 = Max Pulse Height × sqrt(分支能量 / Max Output Energy)。
+每格在自己的开始时间后执行一次 Height Curve，然后彻底归零；没有后续弹簧振荡、末端反射和侧向扩散。
+高阻尼不会压低此定向脉冲的高度，播放时长也不会改变它交付给炮台的逻辑能量。
+Capture Seconds / Trigger Height 等捕获参数继续用于普通物理波输入；定向输入由明确到达事件处理。
+到达匹配的前方入口，交付一次能量并结束该分支；侧面的塔不会仅因邻格升降就收到此信号。
+路径最多包含 Propagation Length 个 floor；刚好在末端邻接的接收塔也可以接收。
+每前进一格检查当前障碍；新墙/破损塔/不匹配的塔截断后续，不反射；不会穿过墙体。
+已经经过的格子正常完成回落；中途拆除障碍不会让已结束的脉冲重新开始。
+V 与建造范围使用同一 ResolveCells，并标记匹配的末端接收塔。
+这套高度进入 HexWaveWorld/Manager 的权威高度与伤害合成，Collider 与角色承载走同一表面。
+多个独立脉冲仍相加：0.8 + 0.8 可以得到 1.6，没有增加最终总高度硬 Clamp。
+Enemy Hurt Step 仍周期结算，所以 Pulse Duration 会影响受伤时长。
+原玩家技能、Cannon 攻击波、弹簧阻尼、聚怪漏斗、耐久/修复规则保留。
+Cannon 输出默认仍为 Line/Fan/Ring 物理模板，没有改成定向脉冲。
+关掉 One Shot 可使用原 SinglePath 物理兼容模式；该模式仍可能反射，生产 TransferPath 默认保持开启。
+完全清波/重置会清理定向贡献及待接收事件，不留下高度/速度或免费充能。
+
+验证
+Tools > Hex Wave > Verify Directed Pulses：150 项通过。
+Tools > Hex Wave > Verify Turret Simulation：539 项通过，明确以兼容物理模式覆盖原有测试。
+Tools > Hex Wave > Verify Economy And Attraction：184 项通过。
+合计 873 项通过。
+Play Mode 已验证：
+  固定帧循环、READY 持续播放、取消回到 Idle。
+  实际 CC 移动启动脚步；纯竖直位移停止脚步并回收声音句柄。
+  建造播放 hex_rise，不叠放 Sfx_SpellRelease。
+  新素材敌人受到定向波伤害；击杀播 enemy_die，金币抵达才播 ResourceGet，只入账一次。
+  百万输入能量被限制为 100、单波峰值 0.8；末端炮台只接收一次，结束后 ActiveCount 为 0。
+  玩家站在新脉冲上实际随 Collider 升降：抬升约 0.79，脚底与表面误差最大约 0.02，最终波高归零。
+  新立绘、三种敌人、血条、塔范围和脉冲的运行画面已检查。
+音频资源与触发/生命周期已验证；最终混音听感可继续通过 SO 调整。
+停止 Play 后包内已有 MyGameSystem 生命周期日志仍属原包行为，未修改该包。
+
+建议手动体验
+1. Play，移动/停下，确认脚步；长按技能吟唱、蓄满继续按住，再释放或取消，观察左侧动画。
+2. F8 开启无限货币，Tab 切建造，解锁 Amplifier 与 Cannon，摆放匹配入口的传导线路。
+3. V 开范围，施放技能或 F1 注波；每格应依次升起落下，波不会反射回来。
+4. 修改 TransferPath 的上限、Seconds Per Cell、Pulse Duration，观察传导与伤害变化。
+5. 测试中途建墙、破损塔、错向入口以及 Splitter 三分支；保持每个分支只交付一次。
+6. 开启 F1 普通敌人波次，检查新敌人、死亡音、金币抵达音与建造/修复成功音。
+
+本次逐文件清单（对应 .meta 为 Unity 导入标识）
+新增脚本：
+Assets/Scripts/HexWave/HexDirectedPulseWorld.cs：有限生命周期定向运动、快照参数与路径、一次到达事件。
+Assets/Scripts/HexWave/HexGameplayAudioProperty.cs：四类游戏音效的统一索引配置。
+Assets/Scripts/HexWave/HexGameplayAudioDatabase.cs：统一游戏音效 DB。
+Assets/Scripts/HexWave/HexGameplayAudioController.cs：复用 AudioManager，管理脚步句柄与事件播放。
+Assets/Scripts/HexWave/Editor/HexDirectedPulseVerification.cs：新传导的独立回归验证。
+Assets/Scripts/HexWave/Editor/HexTurretWavePropertyEditor.cs：按启用模型显示有效参数，隐藏无效的物理边界字段。
+修改脚本：
+Assets/Scripts/HexWave/ChantVisualController.cs：九帧固定速度循环、READY 保持、成功音可由具体动作接管。
+Assets/Scripts/HexWave/HexPlayerMotor.cs：报告扣除竖直承载后的实际水平移动。
+Assets/Scripts/HexWave/HexBuildManager.cs：建造/修复成功音，抑制重复通用释放音。
+Assets/Scripts/HexWave/HexEconomyManager.cs：金币实际抵达时的音效。
+Assets/Scripts/HexWave/HexEnemyProperty.cs：可见高度比例，适配透明边距。
+Assets/Scripts/HexWave/HexEnemyManager.Waves.cs：新美术尺寸归一、真实死亡音触发。
+Assets/Scripts/HexWave/HexSandboxTarget.cs：新美术尺寸归一与原色显示。
+Assets/Scripts/HexWave/HexSpellSfxProperty.cs：追加四个音效枚举，不改变旧值。
+Assets/Scripts/HexWave/HexTurretWaveProperty.cs：单次传导开关、共享能量/高度上限、时序、曲线与校验。
+Assets/Scripts/HexWave/HexTurretWorld.cs：输出封顶、接收一次性逻辑能量，保留普通物理接收与耐久。
+Assets/Scripts/HexWave/HexWaveWorld.cs：推进定向事件，合成权威高度/速度/伤害，并清理。
+Assets/Scripts/HexWave/HexWaveManager.cs：活动波统计包含定向脉冲。
+Assets/Scripts/HexWave/HexTurretRangeRenderer.cs：有限路径末端接收塔的预览与实际规则一致。
+Assets/Scripts/HexWave/HexSandboxController.cs：开发窗口显示定向波参数，清波按钮与时间标签更新。
+Assets/Scripts/HexWave/Editor/HexTurretPropertyEditor.cs：说明共享配置入口。
+Assets/Scripts/HexWave/Editor/HexTurretVerification.cs：兼容物理波测试使用隔离的模板副本。
+新增/修改资源：
+Assets/A_Systems/HexAudioSystem/AllSOs/HexGameplayAudioSOs/HexGameplayAudioPP_Default.asset：统一音效配置。
+Assets/A_Systems/HexAudioSystem/AllSOs/HexGameplayAudioSOs/HexGameplayAudioDB_main.asset：收录配置。
+Assets/A_Systems/HexAudioSystem/SfxCues/Sfx_Walking.asset：步行循环。
+Assets/A_Systems/HexAudioSystem/SfxCues/Sfx_CoinCollected.asset：金币抵达。
+Assets/A_Systems/HexAudioSystem/SfxCues/Sfx_EnemyDefeated.asset：死亡。
+Assets/A_Systems/HexAudioSystem/SfxCues/Sfx_BuildComplete.asset：建造/修复完成。
+Assets/A_Systems/HexSpellSystem/AllSOs/HexSpellSfxSOs/HexSpellSfxPP_Walking.asset：音效索引。
+Assets/A_Systems/HexSpellSystem/AllSOs/HexSpellSfxSOs/HexSpellSfxPP_CoinCollected.asset：音效索引。
+Assets/A_Systems/HexSpellSystem/AllSOs/HexSpellSfxSOs/HexSpellSfxPP_EnemyDefeated.asset：音效索引。
+Assets/A_Systems/HexSpellSystem/AllSOs/HexSpellSfxSOs/HexSpellSfxPP_BuildComplete.asset：音效索引。
+Assets/A_Systems/HexSpellSystem/AllSOs/HexSpellSfxSOs/HexSpellSfxDB_main.asset：收录新增索引。
+Assets/A_Systems/HexEnemySystem/AllSOs/HexEnemySOs/HexEnemyPP_Swift.asset：Goblin 美术与对齐。
+Assets/A_Systems/HexEnemySystem/AllSOs/HexEnemySOs/HexEnemyPP_Moss.asset：Slime 美术与对齐。
+Assets/A_Systems/HexEnemySystem/AllSOs/HexEnemySOs/HexEnemyPP_Granite.asset：Book 美术与对齐。
+Assets/A_Systems/HexEnemySystem/AllSOs/HexEnemySOs/HexEnemyPP_Training.asset：新 Slime 的训练靶表现。
+Assets/_Visuals/Enemies/goblin.png.meta、slime.png.meta、book.png.meta：可见脚底 Pivot。
+Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretWaveSOs/HexTurretWavePP_TransferPath.asset：启用并配置新传导。
+Assets/A_Systems/AInitGameObject Variant.prefab：注册一次 HexGameplayAudioDatabase。
+Assets/Scenes/S_SandBox.unity：绑定角色九帧与 Idle，添加游戏音效控制器并复用原 AudioManager。
+Assets/A_Systems/HexTurretSystem/SandboxNotes.txt：指向本次现行说明。
+本文件：参数、操作、验证与清单。
+未修改 AbyssToolKit、Packages、ProjectSettings，未删除旧资源。

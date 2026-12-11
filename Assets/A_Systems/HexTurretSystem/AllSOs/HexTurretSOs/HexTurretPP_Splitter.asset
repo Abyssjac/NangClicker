@@ -18,10 +18,11 @@ MonoBehaviour:
   kind: 2
   color: {r: 0.32299998, g: 0.95, b: 0.5926102, a: 1}
   inputs: 04000000
-  outputs: 0100000002000000
+  outputs: 000000000100000002000000
   outputWeights:
-  - 0.5
-  - 0.5
+  - 1
+  - 1
+  - 1
   uses: 3
   cooldownSeconds: 5
   triggerHeight: 0.008
@@ -30,6 +31,11 @@ MonoBehaviour:
   captureSeconds: 0.4
   outputDelay: 0.035
   energyGain: 1
+  wave: 5
+  propagationLength: 6
+  requiredEnergy: 1
+  receptionEfficiency: 1
+  outputEnergy: 100
+  attackInterval: 0.5
   mergeWindow: 4
   collectCount: 3
-  wave: 1

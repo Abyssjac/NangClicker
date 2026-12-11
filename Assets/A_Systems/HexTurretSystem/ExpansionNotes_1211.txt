@@ -1,0 +1,92 @@
+2026-12-11 / Enemy bounce, two routing components, portrait runes, initial turret authoring
+
+直接打开 Assets/Scenes/S_SandBox.unity 运行。无需 Inspector 设置。
+保留现有七个建造栏槽位顺序，新增 8 OmniSplitter / Five-way Splitter 和 9 RotaryRouter / Rotary Router。
+沿用 F8 无限货币后手动解锁；没有改变默认只解锁 LineCannon 的规则。
+本次没有预先在沙盒中放置炮台，空场行为保持不变。
+
+敌人视觉
+- 敌人根节点仍按地表、逻辑移动和格子判定更新。Body 子节点独立抛起、下落、两次衰减回弹与压扁恢复；地面阴影留在真实位置，血量文字跟随空中 Body。
+- 视觉仅采样有效 DamageHeight，蓄力抬升/聚怪下沉不触发。空中正常移动与受伤，无敌敌人也有表现。死亡奖励不等待弹跳。
+- 在 HexEnemyPP_Swift / Moss / Granite / Training 的 Visual wave bounce 区调整：Bounce Enabled、Threshold、Interval、Height Gain、Max Height、Gravity。
+- Max Height 是敌人视觉上限，未给地形物理添加高度 clamp。采用短视觉积分步长避免编辑器卡帧跳过小弹跳。
+
+Five-way Splitter
+- 输入端一个，输出端为其余五个方向；总输出能量依现有 Energy Gain / TransferPath 上限计算，然后按五路权重均分。
+- 例如输入 100、倍率 1，每路 20。被墙挡住的一路不向其它路重分配。
+- 一次成功分流仅消耗一次耐久，沿用单路径长度、一次性波、修复、金币解锁/建造规则。
+- 新 SO：HexTurretPP_OmniSplitter / HexBuildablePP_OmniSplitter。
+- 外观为绿色五支路接点，标识 S5。输入橙色、输出青色。
+
+Rotary Router
+- 五入一出；一次接收周期内只取最强一路，不合并能量。传导期间拒绝其它输入，不缓存排队。
+- 锁定这一次的出口，定向段完成后顺时针转 60 度；方向基于地图，不跟摄像机改变。
+- 被新墙截断、交给紧邻炮台、清除波都会正确结束等待；结束只旋转一次。拆掉的旧塔不会通过旧波的回调影响新塔。
+- 完全没有有效出口的尝试不消耗耐久、不旋转。修复保持当前朝向；重开/恢复初始布局回到作者配置朝向。
+- 新 SO：HexTurretPP_RotaryRouter / HexBuildablePP_RotaryRouter。默认使用 TransferPath。
+- 外观为紫色齿轮鼓和单出口管，标识 R；箭头和 V 范围在转向后更新。
+- 两者的 Energy Gain、Propagation Length、Uses 等在对应 HexTurretPP 中改；价格、吟唱时间在对应 HexBuildablePP 中改。
+
+左侧吟唱符文
+- supplied small_rune / middle_rune / big_rune 原图未改，复制到 Assets/_Visuals/PlaceHolders/PortraitRunes，导入为 Sprite。
+- 三层 UI 位于角色立绘后；内圈 +24°/秒、外圈 +6°/秒（逆时针），中圈 -12°/秒（顺时针）。保留素材统一画布的中心和相对比例。
+- 技能/建造/修复吟唱共用；READY 尚未松手继续显示旋转；结束/取消隐藏。所有层关闭 raycastTarget，不挡输入。
+- 在场景 Hex Wave Test 的 ChantVisualController 中调整 Portrait Runes、Rune Speeds、Rune Diameter、Rune Center Offset。
+- 世界中的技能法阵与脚底法阵仍使用原来的系统，未被这组三张 UI 图替换。
+
+关卡编辑器
+Tools > Hex Wave > Grid Painter，新增 Turrets 页。
+- Turret Type 选择炮台的 Buildable Key；E 或 Rotate 按钮顺时针转 60°。
+- 左键涂绘放置/替换，Erase Turret 模式删除预放配置；可对选中格 Apply current brush。Undo/Redo、Save Scene 沿用原编辑器。
+- 仅有效 Buildable Floor 能放置；墙、缺格、正式关卡中心和玩家出生格跳过。把地块改成墙、普通不可建造 floor 或删除时，关联预放条目同步移除。
+- 画布显示标识、橙色输入、青色输出；选中炮台显示实际 wave shape 的范围。Scene 视图显示对应位置与方向标记。
+- HexInitialTurretLayout 保存 coordinate + Buildable Key + direction，随场景序列化；运行时通过中央 Database 查配置并使用正常结构放置接口。
+- 初始炮台完整耐久、零储能；不扣钱、不吟唱、不要求玩家解锁；放置后正常阻路、损耗、拆除与维修。
+- 运行时可在 HexInitialTurretLayout 组件右键 Restore Initial Layout (Play Mode) 恢复；编辑器 Turrets 页也有对应运行按钮。
+- Restore Initial Layout / ResetSimulation 恢复作者配置。沙盒 Reset Towers 保持“拆除全部”，不会补回。
+- 保存的是初始值；Play 期间炮台自动旋转、耐久与储能不会写回作者配置。
+
+逐文件修改清单
+Assets/Scripts/HexWave/HexEnemyBounceVisual.cs（新）：独立击飞积分、回弹、压扁、阴影与空中血量跟随。
+Assets/Scripts/HexWave/HexEnemyProperty.cs：增加可调视觉参数，不改原血量/移动速度/奖励。
+Assets/Scripts/HexWave/HexEnemyManager.Waves.cs：创建 Body 子节点，连接视觉采样，保留权威位置与伤害计算。
+Assets/Scripts/HexWave/HexTurretProperty.cs：追加两个 Key 和 RotaryRouter kind，验证端口约束，未重排旧枚举。
+Assets/Scripts/HexWave/HexBuildableProperty.cs：追加两个 Buildable Key。
+Assets/Scripts/HexWave/HexDirectedPulseWorld.cs：定向段结束/清理的单次完成通知。
+Assets/Scripts/HexWave/HexTurretWorld.cs：旋转器择强输入、忙碌锁定、结束转向、清波/拆除回调保护；保留其它类型行为。
+Assets/Scripts/HexWave/HexTurretVisualManager.cs：新类型模型/标识；运行时朝向改变后更新模型与端口。
+Assets/Scripts/HexWave/ChantVisualController.cs：角色后方三层可调旋转符文，沿用现有 session 生命周期。
+Assets/Scripts/HexWave/HexInitialTurretLayout.cs（新）：初始布局序列化、数据库解析、自动放置与恢复入口。
+Assets/Scripts/HexWave/HexWaveManager.cs：ResetSimulation 恢复初始布局；编辑器热重载丢失 world 时重新初始化。
+Assets/Scripts/HexWave/Editor/HexGridPainterWindow.cs：增加 Turrets 页、涂绘入口、E 旋转、地形删除/改墙关联清理。
+Assets/Scripts/HexWave/Editor/HexGridPainterWindow.Turrets.cs（新）：炮台选项解析、Undo 操作、画布范围和 Scene 端口标记。
+Assets/Scripts/HexWave/Editor/HexTurretVerification.cs：旧注册检查适应新增配置，其余旧规则检查保留。
+Assets/Scripts/HexWave/Editor/HexExpansionVerification.cs（新）：132 项新组件/初始布局序列化回归。
+Assets/Scripts/HexWave/Editor/HexExpansionPlayVerification.cs（新）：19 项布局/经济隔离/视觉播放验证。
+Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretSOs/HexTurretPP_OmniSplitter.asset（新）：一入五出配置。
+Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretSOs/HexTurretPP_RotaryRouter.asset（新）：五入一出配置。
+Assets/A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs/HexBuildablePP_OmniSplitter.asset（新）：建造经济和炮台 Key。
+Assets/A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs/HexBuildablePP_RotaryRouter.asset（新）：建造经济和炮台 Key。
+Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretSOs/HexTurretDB_main.asset：重新收集，注册新增两种炮台。
+Assets/A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs/HexBuildableDB_main.asset：重新收集，注册新增两种建造配置。
+Assets/_Visuals/PlaceHolders/PortraitRunes/：三张提供的图、新 Sprite 导入配置及文件夹 .meta。
+Assets/Scenes/S_SandBox.unity：配置三层符文、追加两个建造槽和空的 HexInitialTurretLayout。
+Assets/A_Systems/HexTurretSystem/ExpansionNotes_1211.txt（新）：操作、参数、逐文件记录与验证。
+新脚本/资产均含对应 .meta。未修改 AbyssToolKit/Packages，不修改用户原有数值、角色素材或地形布局。
+
+验证
+- Edit Mode：Expansion 132 + Directed Pulse 150 + Turret 637 + Economy/Attraction 184。
+- Play：Manual Sandbox 29 + Expansion visual/layout 19。共 1151 项检查通过。
+- 实际编辑器画笔放置 0->1，Undo 1->0，Redo 0->1，再 Undo 恢复空布局；炮台页重绘无错误。
+- 已截图核对三层符文、两种炮台、敌人击飞、地面阴影和空中血量位置。
+- 正式关卡未逐一 Play；本轮在 S_SandBox 验证，物理与旧炮台/经济回归已运行。
+- 停止 Play 时既有 MyGameSystem Disabled/Destroyed 报错来自工具包生命周期，未修改该工具包。
+
+建议手动体验
+1. S_SandBox Play，F8 开无限货币，Tab 建造栏，解锁并放置 8/9；E 调方向，V 看范围。
+2. 给 S5 输入波，观察五个等额输出；给 R 输入波，观察传导完才换出口，修复保持新方向。
+3. F1 中键选择地块生成无敌敌人，施放技能，观察离地/落地效果和伤害文字。
+4. 按住施法到 READY，确认左侧三层符文仍旋转；松手或取消后消失。
+5. 停止 Play，在 Grid Painter 的 Turrets 页绘制并 Save Scene，重新 Play 检查预放炮台；拆除全部不自动恢复。
+
+真实波联动复测：定向波成功发出，敌人离地峰值约 0.728，记录伤害 17；逻辑格保持、无敌 HP 保持。最终 Play 错误日志 0。

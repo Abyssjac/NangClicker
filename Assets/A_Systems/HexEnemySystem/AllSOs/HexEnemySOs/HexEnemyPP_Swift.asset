@@ -14,9 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexEnemyProperty
   enumKey: 1
   stringKey: 
-  displayName: Swift Slime
-  sprite: {fileID: 21300000, guid: df69a5a7e3b281842a31576e9994115d, type: 3}
+  infiniteHealth: 0
+  displayName: Goblin
+  sprite: {fileID: 21300000, guid: 7782df9836effa044b0c79dc2b2f423d, type: 3}
   maxHealth: 12
   moveSpeed: 0.55
-  visualSize: 0.57
+  visualSize: 2.066
+  visibleHeightFraction: 0.8309797
   baseDamage: 1
+  currencyReward: 5

@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b60664a43a244c749bcc3001fd6512c7, type: 3}
+  m_Name: HexBuildablePP_RotaryRouter
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexBuildableProperty
+  enumKey: 14
+  stringKey: 
+  unlockCost: 30
+  buildCost: 20
+  repairCost: 8
+  repairDuration: 2
+  turret: 11
+  displayName: Rotary Router
+  icon: {fileID: 21300000, guid: e93fcd6b6109bd8419a9b8e1293cb4d8, type: 3}
+  kind: 3
+  color: {r: 0.76, g: 0.45, b: 1, a: 1}
+  chargeDuration: 2
+  height: 0.24
+  holdSeconds: 0
+  inputDirections: 0300000004000000
+  relayGain: 1.5
+  relayHops: 2
+  spell: 0
+  fireInterval: 6
+  castOffset:
+    a: 1
+    b: 0
+    c: -1

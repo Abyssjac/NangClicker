@@ -1,0 +1,69 @@
+2026-12-08：S_SandBox 手动试验场（最新规则）
+
+打开 Assets/Scenes/S_SandBox.unity 运行。无需 Inspector 设置。
+本说明覆盖旧 SandboxNotes.txt / PolishNotes_1208.txt 中的沙盒操作；素材、音效、货币及定向传导规则仍见 PolishNotes_1208.txt。
+
+操作
+- 鼠标中键点击有效 floor：锁定生成格；鼠标移到按钮不会改变它。
+- F1：开关面板。仅面板打开时显示所选格轮廓，关闭后保留选择。轮廓随地表移动。
+- 默认 F1 打开；I 开关说明，说明默认关闭。
+- 选择 Goblin / Slime / Book、Can Move、Invincible，点击 Spawn Enemy。
+- 默认静止、无敌；选项只影响下一次生成，不修改 SO 或现有敌人。
+- 无敌敌人仍统计伤害、最高单次伤害、DPS；非无敌敌人正常扣血、死亡并发放奖励。
+- 可移动敌人在出生点附近游走；静止敌人仍可被聚怪塔吸引。
+- 无效格不覆盖上次有效选择。Tab / 技能建造栏和 F8 无限货币保留。
+
+三个主要按钮
+Repair All Towers：免费恢复所有塔的耐久（包括部分损耗）并清除攻击冷却；保留储能和布局。
+Reset Towers · Remove All：拆除全部运行期塔、建造墙及临时升起地形；结束聚怪和待执行塔输出，不退款。不清空钱包、解锁、敌人或已经发出的波。
+Reset All Waves：取消当前吟唱/建造，清除物理波、定向波、待执行输出和波所拥有的临时边界；保留塔、耐久和储能。储能仍可在后续合法触发时产生新波。
+
+辅助按钮
+Clear Enemies：清除全部敌人，不发放击杀奖励。
+Reset Damage：清除累计伤害、最高单次伤害和 DPS；不恢复血量，不移动敌人。
+
+场景与参数
+- 已移除门、Core/Heartstone、波次/基地血量/失败 UI、旧黄色基地标记及四个预置训练靶。
+- 不自动刷怪，不使用基地目标、抵达失败或门到基地的保路判断。
+- 保留玩家、法术、建造、经济与地图。地图 1105 格：961 floor + 144 wall；960 floor 可建造。玩家出生保留格不变，旧基地/门/训练靶保留格释放。
+- HexSandboxController.Panel Font Size 默认 19（14～28），随屏幕缩放；重启 Play 使用新字号。
+- HexEnemyManager.Manual Sandbox 仅本场景启用，字段默认 false，正式关卡仍使用原规则。
+- HexEnemyManager.Sandbox Roam Radius 默认 3；阻挡改变后重算游走路径。
+- 基础 HP/速度/奖励仍在 HexEnemyProperty；伤害换算仍用 HexEnemyManager 的 Wave Damage 参数。本次未调整这些数值、阻尼或炮台输出。
+
+本轮逐文件清单（仅 Assets）
+Assets/Scenes/S_SandBox.unity：配置手动模式，移除门/基地/旧训练靶，释放保留格，精简 HUD，连接指南。
+Assets/Scripts/HexWave/HexSandboxController.cs：中键锁格、F1 高亮、大字体单页界面、敌人选项及清理操作。
+Assets/Scripts/HexWave/HexEnemyManager.Sandbox.cs（新，含 .meta）：手动敌人实例、移动/无敌标志、游走路径、统计快照及文字。
+Assets/Scripts/HexWave/HexEnemyManager.cs：手动模式更新分流、计数及阻挡判断，保留正式模式默认行为。
+Assets/Scripts/HexWave/HexEnemyManager.Waves.cs：复用生成与视觉；逐实例移动/无敌、聚怪兼容、统计与正常击杀奖励。
+Assets/Scripts/HexWave/HexTurretWorld.cs：修复全部耐久；清波支持保留储能并取消未执行输出。
+Assets/Scripts/HexWave/HexWaveWorld.cs：拆除运行期结构，结束聚怪/待执行动作，清波支持保留塔储能。
+Assets/Scripts/HexWave/HexWaveManager.cs：拆除/清波入口，刷新快照及导航；沙盒释放原基地建造限制。
+Assets/Scripts/HexWave/Editor/HexSandboxVerification.cs（新，含 .meta）：Play 模式手动沙盒验证入口。
+Assets/A_Systems/HexTurretSystem/SandboxManualNotes.txt（新，含 .meta）：当前操作、参数、验证及本清单。
+Assets/A_Systems/HexTurretSystem/SandboxNotes.txt：顶部指向最新说明，保留历史记录。
+Assets/A_Systems/HexTurretSystem/PolishNotes_1208.txt：顶部指向最新说明，保留素材/音效/传导记录。
+未修改 AbyssToolKit、Packages、ProjectSettings、敌人 SO 或 Prefab。
+
+验证
+- Unity 编译通过，Play 期间错误日志为 0。
+- Directed Pulse 150 + Turret 539 + Economy 184 项旧回归检查通过。
+- Manual Sandbox 29 项 Play 检查通过（重复执行通过）；合计 902 项。
+- 额外验证实际屏幕坐标锁格、面板防误选、F1 保留选择/隐藏轮廓、轮廓跟随波面，并截图核对布局。
+- Tools > Hex Wave > Verify Manual Sandbox (Play Mode)：有状态验证，请在新一次试验 Play 中执行。
+- 正式关卡本轮没有实际 Play；默认模式及既有物理/炮台/经济回归已检查。
+- 停止 Play 时 MyGameSystem 仍会打印既有 Severe Error 生命周期日志；工具包未修改。
+
+手动复核
+1. Play，中键选格，移到 F1 面板生成敌人，确认出生位置保持锁定。
+2. 开关 F1，确认轮廓隐藏/恢复、坐标不变。
+3. 分别生成静止/移动、有敌/无敌三种敌人，施法检查伤害文字与死亡奖励。
+4. 建造并使用塔，依次测试修复、清波、拆除，核对保留项。
+5. 正式关卡仍可按原方式检查波次/抵达。本轮没有必须手动接线的步骤。
+
+补充修复：面板输入拦截与 Goblin 尺寸
+- HexSandboxController.cs：输入命中区域使用最近一次 Repaint 的完整矩形，不再受 GUILayout 临时高度 1 影响；禁用/隐藏面板不阻挡世界点击。
+- HexEnemyPP_Swift.asset：Goblin visualSize 从 0.57 调整至 2.066，与当前玩家 charfront 实际可见高度一致，血量/速度不变；头顶文字按现有逻辑自动上移。
+- 本说明：记录以上改动；无需 Inspector 设置。
+- 验证：Unity 编译通过；真实点击 F1 面板，选项响应且吟唱/冷却未启动；建造模式未创建 pending。验证布局临时高度缩为 1 后输入仍被拦截、关闭面板后恢复世界输入。运行 Goblin 可见高度 2.066，与玩家像素透明度实测相符。Play 错误日志 0。

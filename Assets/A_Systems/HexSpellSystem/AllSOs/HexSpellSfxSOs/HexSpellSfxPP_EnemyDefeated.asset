@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6dc414bc9bb36a74abe8ba855d0f38ec, type: 3}
+  m_Name: HexSpellSfxPP_EnemyDefeated
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexSpellSfxProperty
+  enumKey: 7
+  stringKey: 
+  cue: {fileID: 11400000, guid: 97a451d3dcf38444b8b457590e6d920e, type: 2}

@@ -14,6 +14,7 @@ namespace NangClicker.HexWave
             public LineRenderer[] ports;
             public TMP_Text label;
             public HexTurretState state;
+            public int direction;
         }
         private readonly Dictionary<HexCoordinate,View> views=new Dictionary<HexCoordinate,View>();
         private readonly List<HexCoordinate> removed=new List<HexCoordinate>();
@@ -39,18 +40,25 @@ namespace NangClicker.HexWave
             foreach(var pair in map.World.Turrets.States)
             {
                 var state=pair.Value;
+                if(views.TryGetValue(pair.Key,out var prior) && prior.direction!=state.Direction)
+                {Destroy(prior.root);views.Remove(pair.Key);}
                 if(!views.TryGetValue(pair.Key,out var view)){view=Create(state);views.Add(pair.Key,view);}
                 if(!map.TryGetSurfacePoint(pair.Key,out var point))continue;
                 view.root.transform.SetPositionAndRotation(point+Vector3.up*0.045f,map.CellsRoot.rotation);
                 view.root.transform.localScale=Vector3.one*map.Spacing;
-                bool cooling=state.IsCooling(map.World.Time);
+                bool cooling=state.IsBroken;
                 var color=cooling?new Color(0.42f,0.11f,0.19f):state.Data.color;
                 float flash=Mathf.Clamp01(1-(float)(map.World.Time-state.LastOutputTime)/0.22f);
                 properties.SetColor("_BaseColor",Color.Lerp(color,Color.white,flash));
                 foreach(var body in view.bodies)body.SetPropertyBlock(properties);
                 string symbol=Symbol(state.Data);
-                view.label.text=cooling?$"{symbol}  {state.CooldownUntil-map.World.Time:0.0}s":
-                    state.Collected>0?$"{symbol}  [{state.Collected}]  {state.UsesLeft}/{state.Data.uses}":$"{symbol}  {state.UsesLeft}/{state.Data.uses}";
+                view.label.text=state.Data.kind==HexTurretKind.Cannon?
+                    $"{symbol}  {state.StoredEnergy:0.0} / {state.Data.requiredEnergy:0.0}"+
+                    "":
+                    cooling?$"{symbol}  {state.CooldownUntil-map.World.Time:0.0}s":
+                    state.Collected>0?$"{symbol}  [{state.Collected}]":symbol;
+                view.label.text = cooling ? symbol + " BROKEN\n<size=75%>Select same type to repair</size>" :
+                    view.label.text + $"\n<size=75%>DUR {state.UsesLeft}/{state.Data.uses}" + (state.EffectActive ? " · ATTRACTING" : "") + "</size>";
                 view.label.color=cooling?new Color(1,0.40f,0.48f):Color.white;
                 for(int i=0;i<view.ports.Length;i++)
                 {
@@ -63,12 +71,24 @@ namespace NangClicker.HexWave
 
         private View Create(HexTurretState state)
         {
-            var view=new View{root=new GameObject(state.Data.displayName),state=state};
+            var view=new View{root=new GameObject(state.Data.displayName),state=state,direction=state.Direction};
             view.root.transform.SetParent(transform,false);
             var bodies=new List<Renderer>();
             bodies.Add(Part(view.root.transform,"Plinth",PrimitiveType.Cylinder,new Vector3(0,0.06f,0),new Vector3(0.65f,0.06f,0.65f)));
             var kind=state.Data.kind;
-            if(kind==HexTurretKind.Amplifier)
+            if(kind==HexTurretKind.RotaryRouter)
+            {
+                bodies.Add(Part(view.root.transform,"Rotor drum",PrimitiveType.Cylinder,Vector3.up*0.28f,new Vector3(0.48f,0.16f,0.48f)));
+                for(int i=0;i<6;i++)
+                {
+                    var radial=HexCoordinate.GetNeighborDirection(i).ToLocalPosition(1).normalized;
+                    bodies.Add(Part(view.root.transform,"Rotor tooth",PrimitiveType.Cube,radial*0.24f+Vector3.up*0.45f,new Vector3(0.11f,0.08f,0.11f)));
+                }
+                var axis=HexCoordinate.GetNeighborDirection(state.Data.outputs[0]).Rotate(state.Direction).ToLocalPosition(1).normalized;
+                var nozzle=Part(view.root.transform,"Rotating outlet",PrimitiveType.Cube,axis*0.28f+Vector3.up*0.5f,new Vector3(0.17f,0.17f,0.5f));
+                nozzle.transform.localRotation=Quaternion.LookRotation(axis,Vector3.up);bodies.Add(nozzle);
+            }
+            else if(kind==HexTurretKind.Amplifier)
             {
                 bodies.Add(Part(view.root.transform,"Amplifier core",PrimitiveType.Sphere,new Vector3(0,0.34f,0),Vector3.one*0.38f));
                 bodies.Add(Part(view.root.transform,"Crown",PrimitiveType.Cylinder,new Vector3(0,0.59f,0),new Vector3(0.48f,0.035f,0.48f)));
@@ -84,6 +104,11 @@ namespace NangClicker.HexWave
                     bodies.Add(Part(view.root.transform,"Branch node",PrimitiveType.Sphere,axis*0.28f+Vector3.up*0.35f,Vector3.one*0.18f));
                 }
             }
+            else if(kind==HexTurretKind.Cannon && state.Data.cannonEffect==HexCannonEffect.Attraction)
+            {
+                for(int i=0;i<3;i++) bodies.Add(Part(view.root.transform,"Funnel ring",PrimitiveType.Cylinder,new Vector3(0,0.17f+i*0.15f,0),new Vector3(0.55f-i*0.13f,0.035f,0.55f-i*0.13f)));
+                bodies.Add(Part(view.root.transform,"Gravity core",PrimitiveType.Sphere,Vector3.up*0.62f,Vector3.one*0.20f));
+            }
             else if(kind==HexTurretKind.Cannon)
             {
                 bodies.Add(Part(view.root.transform,"Cannon housing",PrimitiveType.Cube,new Vector3(0,0.28f,0),new Vector3(0.40f,0.28f,0.4f)));
@@ -98,7 +123,7 @@ namespace NangClicker.HexWave
                 core.transform.localRotation=Quaternion.Euler(0,45,0);bodies.Add(core);
             }
             view.bodies=bodies.ToArray();
-            int count=state.Data.inputs.Length+state.Data.outputs.Length;
+            int count=state.Data.inputs.Length+(state.Data.cannonEffect==HexCannonEffect.Attraction?0:state.Data.outputs.Length);
             view.ports=new LineRenderer[count];
             for(int i=0;i<count;i++)
             {
@@ -120,13 +145,16 @@ namespace NangClicker.HexWave
             label.transform.SetParent(view.root.transform,false);label.transform.localPosition=Vector3.up*0.85f;
             view.label=label.GetComponent<TextMeshPro>();view.label.font=TMP_Settings.defaultFontAsset;
             view.label.fontSize=2.5f;view.label.alignment=TextAlignmentOptions.Center;
-            view.label.rectTransform.sizeDelta=new Vector2(2.2f,0.35f);
+            view.label.rectTransform.sizeDelta=new Vector2(2.8f,0.65f);
             return view;
         }
 
         public static string Symbol(HexTurretProperty data)
         {
             if(data==null)return "?";
+            if(data.kind==HexTurretKind.RotaryRouter)return "R";
+            if(data.EnumKey==Key_HexTurretPP.OmniSplitter)return "S5";
+            if(data.cannonEffect==HexCannonEffect.Attraction)return "G";
             if(data.kind==HexTurretKind.Cannon)return data.wave==Key_HexTurretWavePP.Fan?"F":data.wave==Key_HexTurretWavePP.Ring?"O":"W";
             return data.kind==HexTurretKind.Amplifier?"A":data.kind==HexTurretKind.Redirector?"T":
                 data.kind==HexTurretKind.Splitter?"S":data.kind==HexTurretKind.Merger?"M":"B";

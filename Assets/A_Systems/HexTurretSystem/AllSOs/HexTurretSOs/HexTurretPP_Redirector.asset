@@ -29,6 +29,11 @@ MonoBehaviour:
   captureSeconds: 0.4
   outputDelay: 0.035
   energyGain: 1
+  wave: 5
+  propagationLength: 6
+  requiredEnergy: 1
+  receptionEfficiency: 1
+  outputEnergy: 100
+  attackInterval: 0.5
   mergeWindow: 4
   collectCount: 3
-  wave: 1

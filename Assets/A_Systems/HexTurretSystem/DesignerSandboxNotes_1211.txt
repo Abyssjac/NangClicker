@@ -1,0 +1,58 @@
+2026-12-11 / Designer sandbox maps and unified editor controls
+
+直接打开运行，无需 Inspector 设置：
+Assets/Scenes/S_SandBox_Empty.unity
+Assets/Scenes/S_SandBox_Terrain.unity
+
+两张新地图
+- Empty：规则六边形，半径 10；331 格 = 271 floor + 60 外圈固定墙；270 floor 可建造，玩家出生格保留。内部平坦草地，无预放炮台。
+- Terrain：规则六边形，半径 14；631 格 = 505 floor + 126 wall；504 floor 可建造。外圈固定墙，内部三组小型阶梯岩墙、泥土通路、雪顶与水面材质，全部 floor 连通；没有预放炮台。
+- 两张保留现有玩家、三种技能、九个建造槽、金币/解锁/修复、吟唱符文、F1 手动敌人面板与 I 说明开关。
+- Perspective 摄像机，35 度倾角，关闭玩家缩放；Empty distance 28、Terrain distance 34，overviewCenter 0，overviewWeight 0.15。
+- 无 Gate、自动敌人波次、Core 或失败界面。原 S_SandBox 不重画，不改 Build Settings。
+
+编辑器入口：Tools > Hex Wave > Grid Painter
+通用：滚轮缩放，鼠标中键拖动画布；每笔涂绘/擦除及每次悬停旋转独立 Undo/Redo。
+
+右键擦除
+- Structure：左键使用当前笔刷；右键删除地块，同时删除该格的预放炮台。即使当前选择 Select / Height，右键也能删除。
+- Turrets：左键放置或替换；右键只删除炮台，保留下面的地块。
+- Surface / Material：左键绘制材质；右键不删除材质、地块或炮台，本轮不新增行为。
+- 二维画布右键按住拖动可连续擦除，沿用 Brush Radius。
+- Scene 视图右键单击在松手时擦除；拖动超过 4 像素则保留 Unity 视角操作。右键配合键盘飞行、Alt 操作也不会擦除。
+- Structure 的独立 Erase 按钮和 Turrets 的 Erase turret 开关已移除。
+
+Radius 与旋转
+- Brush Radius (hex steps) 是笔刷覆盖半径：0=1 格、1=7 格、2=19 格；不改变炮台攻击范围或模型尺寸。
+- Placement Direction 是待放置炮台相对于默认配置的方向：0~5 对应顺时针 0~300 度。
+- Turrets 页，鼠标悬停已有炮台按 E：以该炮台当前方向顺时针转 60 度，立即生效，不替换种类，不受笔刷角度/半径影响。
+- 悬停空白位置按 E：只旋转待放置方向。Rotate Placement 60 degrees 按钮也只调整待放置方向。
+- E 使用最近一次鼠标事件确认的悬停格，避免 KeyDown 的坐标偏移；鼠标进入参数面板、离开窗口或输入框编辑期间不会误转炮台。
+- 方向改变后同步更新端口和范围显示。Scene 视图启用画笔时同样适用。
+
+Height 操作说明
+- Structure > Wall：Wall Top Offset 是“把墙顶设为多少”，相对正常地板顶部。Column Depth 是“从顶部向下延伸多长”，不会抬高顶部。
+- Structure > Height：Height Change Per Stroke 是“本笔加减多少”。例如当前 1.00，填 0.25 点击后为 1.25；再单独点击为 1.50；填 -0.50 点击降低 0.50。
+- 同一笔拖动重复经过一格只处理一次；只修改已有墙体，跳过 floor 和空格；不改变深度、材质或墙体响应模式。
+- 选中墙时显示 Height preview：当前值 -> 修改后值。
+
+验证
+- Designer sandbox/editor：1147 项检查通过，包含两张地图坐标、碰撞器、固定外圈、地面连通性、材质/高度、运行配置，以及左右键、旋转 Undo/Redo、高度每笔一次、Scene 右键点击/拖动区分。
+- 两张场景各通过 25 项 Play 检查：玩家注册、出生碰撞、摄像机激活/禁缩放、九个建造配置解析、技能施放、手动敌人生成/清除、无自动波次与基地逻辑。
+- 合计本轮 1197 项；另使用真实 EditorWindow GUI KeyDown 事件确认：已有炮台方向 1->2，放置方向保持 1，即使 KeyDown 的 mousePosition 为 0 也不会误改放置预览。
+- 两张运行界面均已截图检查。没有遗留测试炮台、敌人或高度修改。
+- Play 无新增异常；停止 Play 时工具包现有 MyGameSystem Disabled/Destroyed 日志未修改。
+- 再运行：Tools > Hex Wave > Verify Designer Sandboxes and Brushes；Play 时可用 Verify Designer Sandbox (Play Mode)。编辑器验证会临时修改测试场景然后重新打开其保存版本，应在未进行额外设计改动时使用。
+
+逐文件修改
+Assets/Scripts/HexWave/Editor/HexGridPainterWindow.cs：移除独立擦除选项；统一输入入口、悬停缓存、明确参数名称/说明、高度前后值与独立笔刷撤销。
+Assets/Scripts/HexWave/Editor/HexGridPainterWindow.Turrets.cs：移除旧擦除模式分支，放置与删除由统一输入层分派。
+Assets/Scripts/HexWave/Editor/HexGridPainterWindow.Input.cs（新，含 .meta）：按页签擦除、悬停 E 旋转、独立撤销组，以及 Scene 右键导航手势仲裁。
+Assets/Scripts/HexWave/Editor/HexDesignerSandboxSetup.cs（新，含 .meta）：显式场景生成工具，复制现有沙盒配置并绘制规则六边形；拒绝覆盖现有同名场景，不会在加载时运行。
+Assets/Scripts/HexWave/Editor/HexDesignerSandboxVerification.cs（新，含 .meta）：编辑器交互/地图结构与两张场景的 Play 验证。
+Assets/Scenes/S_SandBox_Empty.unity（新，含 .meta）：平坦六边形设计底图。
+Assets/Scenes/S_SandBox_Terrain.unity（新，含 .meta）：带阶梯岩墙和材质变化的六边形设计底图。
+Assets/A_Systems/HexTurretSystem/DesignerSandboxNotes_1211.txt（新，含 .meta）：操作说明、地图配置、逐文件清单与验证结果。
+Assets/_Recovery/S_SandBox_BeforeDesignerSandboxes_20261211_124108.unity（新，含 .meta）：切换场景前的恢复副本，保留当时原 Sandbox 尚未保存的炮台布局与地块状态。原 S_SandBox.unity 文件未被覆盖。
+
+未修改 AbyssToolKit、Packages、项目设置、技能/敌人/炮台数值或 Build Settings。保留开始本轮任务前已有的工作区改动。

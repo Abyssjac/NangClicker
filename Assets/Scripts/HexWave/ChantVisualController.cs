@@ -9,8 +9,17 @@ namespace NangClicker.HexWave
     [DisallowMultipleComponent]
     public sealed class ChantVisualController : MonoBehaviour
     {
+        [Header("Portrait rune layers: inner / middle / outer")]
+        [SerializeField] private Sprite[] portraitRunes = new Sprite[3];
+        [SerializeField] private Vector3 runeSpeeds = new Vector3(24,-12,6);
+        [SerializeField] private float runeDiameter = 640;
+        [SerializeField] private Vector2 runeCenterOffset = new Vector2(0,65);
+        private readonly Image[] runeImages = new Image[3];
         [SerializeField] private Sprite idlePortrait;
         [SerializeField] private Sprite chantPortrait;
+        [SerializeField] private Sprite[] chantFrames = System.Array.Empty<Sprite>();
+        [SerializeField, Min(0.1f)] private float portraitFramesPerSecond = 9;
+        private float portraitElapsed;
         [SerializeField] private Vector2 portraitOffset = new Vector2(24, 153);
         [SerializeField] private Vector2 portraitSize = new Vector2(385, 590);
         [SerializeField] private Vector2 lineOffset = new Vector2(0, 50);
@@ -43,11 +52,19 @@ namespace NangClicker.HexWave
 
         internal void Bind(Transform canvas)
         {
+            for(int i=2;i>=0;i--)
+            {
+                var rect=MakeRect("Portrait Rune "+i,canvas,Vector2.zero,new Vector2(0.5f,0.5f),
+                    Vector2.one*runeDiameter,portraitOffset+portraitSize*0.5f+runeCenterOffset);
+                var image=runeImages[i]=rect.gameObject.AddComponent<Image>();
+                image.sprite=portraitRunes!=null&&i<portraitRunes.Length?portraitRunes[i]:null;
+                image.preserveAspect=true;image.raycastTarget=false;image.enabled=false;
+            }
             var portraitRect = MakeRect("Chant Portrait", canvas, Vector2.zero, Vector2.zero, portraitSize, portraitOffset);
             portrait = portraitRect.gameObject.AddComponent<Image>();
             portrait.preserveAspect = true;
             portrait.raycastTarget = false;
-            SetPortrait(session != null && !endedChant);
+            SetPortrait(sessionOpen);
 
             line = MakeText("Chant Text", canvas, new Vector2(720, 64), lineOffset, 39);
             line.fontStyle = FontStyles.Italic;
@@ -71,6 +88,7 @@ namespace NangClicker.HexWave
             End();
             ResolveAudio();
             sessionOpen = true;
+            portraitElapsed = 0;
             endedChant = false;
             phrase = text ?? (phrases != null && phrases.Length > 0 ? phrases[Random.Range(0, phrases.Length)] : null);
             if (string.IsNullOrWhiteSpace(phrase)) phrase = "By stone and root, rise.";
@@ -87,6 +105,15 @@ namespace NangClicker.HexWave
 
             if (currentAudio != null) audioHandle = Play(currentAudio.chargeLoop);
             RefreshLine(0);
+        }
+
+        private void Update()
+        {
+            if(!sessionOpen || Time.timeScale<=0)return;
+            portraitElapsed += Time.deltaTime;
+            for(int i=0;i<runeImages.Length;i++)if(runeImages[i]!=null)
+                runeImages[i].rectTransform.Rotate(0,0,runeSpeeds[i]*Time.deltaTime);
+            SetPortrait(true);
         }
 
         private void LateUpdate()
@@ -139,12 +166,12 @@ namespace NangClicker.HexWave
             return sound != null && sound.cue != null ? audioManager.PlaySfx(sound.cue) : default;
         }
 
-        internal void Finish(bool released)
+        internal void Finish(bool released, bool playRelease = true)
         {
             if (!sessionOpen) return;
             sessionOpen = false;
             StopLoop();
-            if (currentAudio != null) Play(released ? currentAudio.release : currentAudio.cancel);
+            if (currentAudio != null && (!released || playRelease)) Play(released ? currentAudio.release : currentAudio.cancel);
             ClearVisuals(released);
         }
 
@@ -179,10 +206,15 @@ namespace NangClicker.HexWave
 
         private void SetPortrait(bool chanting)
         {
+            for(int i=0;i<runeImages.Length;i++)if(runeImages[i]!=null)
+                runeImages[i].enabled=chanting&&runeImages[i].sprite!=null;
             if (portrait == null) return;
-            portrait.sprite = chanting && chantPortrait != null ? chantPortrait : idlePortrait;
+            Sprite image=chanting && chantPortrait!=null?chantPortrait:idlePortrait;
+            if(chanting && chantFrames!=null && chantFrames.Length>0)
+            {int frame=Mathf.FloorToInt(portraitElapsed*Mathf.Max(0.1f,portraitFramesPerSecond))%chantFrames.Length;if(chantFrames[frame]!=null)image=chantFrames[frame];}
+            portrait.sprite = image;
             portrait.enabled = portrait.sprite != null;
-            portrait.color = chanting ? Color.white : new Color(0.83f, 0.86f, 0.84f, 0.88f);
+            portrait.color = Color.white;
         }
 
         private void RefreshLine(float progress)

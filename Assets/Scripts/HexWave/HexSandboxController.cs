@@ -1,249 +1,199 @@
-using System;
-using System.Collections.Generic;
-using JackyUtility;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace NangClicker.HexWave
 {
-    [Serializable] public struct HexSandboxPlacement
-    {
-        public Key_HexBuildablePP buildable;
-        public HexCoordinate cell;
-        public int direction;
-    }
-    [Serializable] public struct HexSandboxSource
-    {
-        public string name;
-        public HexCoordinate cell;
-        public int direction;
-    }
-
-    [DefaultExecutionOrder(-40),DisallowMultipleComponent,RequireComponent(typeof(HexWaveManager))]
+    [DefaultExecutionOrder(-40),DisallowMultipleComponent,RequireComponent(typeof(HexWaveManager),typeof(HexEnemyManager))]
     public sealed class HexSandboxController : MonoBehaviour
     {
-        [SerializeField] private HexSandboxPlacement[] preset=Array.Empty<HexSandboxPlacement>();
-        [SerializeField] private HexSandboxSource[] sources=Array.Empty<HexSandboxSource>();
+        [SerializeField] private GameObject guidePanel;
+        [SerializeField,Range(14,28)] private int panelFontSize=19;
+        [SerializeField] private bool canMove;
+        [SerializeField] private bool invincible=true;
+        private static readonly Key_HexEnemyPP[] EnemyTypes={Key_HexEnemyPP.Swift,Key_HexEnemyPP.Moss,Key_HexEnemyPP.Granite};
+        private static readonly string[] EnemyNames={"Goblin","Slime","Book"};
         private static HexSandboxController active;
         private HexWaveManager map;
-        private HexBuildManager build;
         private HexEnemyManager enemies;
-        private HexBuildableDatabase buildings;
-        private HexSandboxTarget[] targets=Array.Empty<HexSandboxTarget>();
-        private struct TargetPreset { public string name;public HexCoordinate[] route;public bool moving; }
-        private readonly List<TargetPreset> targetPresets=new List<TargetPreset>();
+        private HexBuildManager build;
+        private SpellManager spells;
         private Rect window;
-        private bool visible=true,ownsPause;
-        private int page,source;
-        private float inputEnergy=4;
-        private Vector2 scroll;
+        // GUILayout can return a temporary height during Layout. Input runs before
+        // the next Repaint, so keep its hit area separate from the layout request.
+        private Rect inputRect;
+        private bool visible=true;
+        private HexCoordinate? selected;
+        private int enemyType;
         private string message;
-        private HexCoordinate inspected;
-        public HexSandboxPlacement[] Preset=>preset;
+        private LineRenderer selection;
+        private Material selectionMaterial;
+        private Texture2D panelTexture;
+        private GUIStyle windowStyle,labelStyle,buttonStyle,toggleStyle,smallStyle,titleStyle;
+        private float styleScale=-1;
+        public bool Visible=>visible;
+        public HexCoordinate? SelectedCell=>selected;
+        public Rect PanelRect=>inputRect;
 
-        public void Configure(HexSandboxPlacement[] placements,HexSandboxSource[] inputs)
-        {preset=placements;sources=inputs;}
-
+        private float UiScale=>Mathf.Clamp(Screen.width/1920f,0.85f,1.5f);
         private void Awake()
         {
-            active=this;map=GetComponent<HexWaveManager>();build=GetComponent<HexBuildManager>();enemies=GetComponent<HexEnemyManager>();
-            window=new Rect(Screen.width-330,18,312,Mathf.Max(300,Screen.height-36));
-            if(enemies!=null)enemies.SimulationPaused=true;
+            active=this;map=GetComponent<HexWaveManager>();enemies=GetComponent<HexEnemyManager>();
+            build=GetComponent<HexBuildManager>();spells=GetComponent<SpellManager>();
+            enemies.SimulationPaused=false;
+            window=new Rect(Screen.width-448*UiScale,18*UiScale,430*UiScale,560*UiScale);
+            inputRect=window;
+            if(guidePanel!=null)guidePanel.SetActive(false);
         }
-
-        private void Start()
-        {
-            buildings=PropertyDatabaseManager.Instance.GetDatabase<HexBuildableDatabase>();
-            targets=FindObjectsByType<HexSandboxTarget>(FindObjectsSortMode.None);
-            foreach(var target in targets)targetPresets.Add(new TargetPreset{name=target.name,route=target.Route,moving=target.Moving});
-            ApplyPreset();
-        }
-
-        public static bool IsPointerOverUI(Vector2 position)=>active!=null&&active.visible&&
-            active.window.Contains(new Vector2(position.x,Screen.height-position.y));
-
-        public static bool IsTargetOccupied(HexCoordinate cell)
-        {
-            if(active==null)return false;
-            foreach(var target in active.targets)if(target!=null&&target.Cell==cell)return true;
-            return false;
-        }
+        public static bool IsPointerOverUI(Vector2 point)=>active!=null&&active.isActiveAndEnabled&&active.visible&&
+            active.inputRect.Contains(new Vector2(point.x,Screen.height-point.y));
+        public static bool IsTargetOccupied(HexCoordinate cell)=>active!=null&&active.enemies!=null&&active.enemies.IsSandboxCellOccupied(cell);
+        public void SetVisible(bool value){visible=value;if(!value&&selection!=null)selection.enabled=false;}
 
         private void Update()
         {
-            if(Input.GetKeyDown(KeyCode.F1))visible=!visible;
-            if(map.World!=null&&map.World.HasFault){Pause(true);message=map.World.SimulationFault;}
-            if(IsPointerOverUI(Input.mousePosition)||Camera.main==null)return;
-            if(map.TryRaycastCell(Camera.main.ScreenPointToRay(Input.mousePosition),out var tile,out _))
-                inspected=tile.Coordinate;
+            if(Input.GetKeyDown(KeyCode.F1))SetVisible(!visible);
+            if(guidePanel!=null&&Input.GetKeyDown(KeyCode.I))guidePanel.SetActive(!guidePanel.activeSelf);
+            if(!SpellManager.EditingText()&&Input.GetMouseButtonDown(2))SelectAtScreenPoint(Input.mousePosition);
+            if(map.World!=null&&map.World.HasFault)message=map.World.SimulationFault;
+        }
+        public bool SelectAtScreenPoint(Vector2 point)
+        {
+            var camera=Camera.main;
+            if(camera==null||!camera.isActiveAndEnabled||!camera.pixelRect.Contains(point)||
+                IsPointerOverUI(point)||HexSpellTestUI.IsPointerOverPanel(point)||
+                EventSystem.current!=null&&EventSystem.current.IsPointerOverGameObject())return false;
+            if(camera.TryGetComponent<CameraBase>(out var controller)&&controller.IsInputLocked)return false;
+            return map.TryRaycastCell(camera.ScreenPointToRay(point),out var tile,out _)&&SelectCell(tile.Coordinate);
+        }
+        public bool SelectCell(HexCoordinate cell)
+        {
+            if(!enemies.CanSpawnSandboxEnemy(cell)){message="Choose an open floor hex.";return false;}
+            selected=cell;message="Spawn hex locked: "+cell;return true;
+        }
+        public bool SpawnSelected(Key_HexEnemyPP type,bool move,bool immune)
+        {
+            if(!selected.HasValue){message="Middle-click a floor hex first.";return false;}
+            bool result=enemies.SpawnSandboxEnemy(type,selected.Value,move,immune);
+            message=result?"Enemy spawned at "+selected.Value:"Selected hex is blocked or unavailable.";
+            return result;
         }
 
-        public void ApplyPreset()
+        public void RepairAllTowers()
         {
-            if(buildings==null)return;
-            int built=0;
-            foreach(var placement in preset)
+            map.World?.Turrets.DebugRepairAll();
+            message="Repaired all towers. Charge and layout kept.";
+        }
+        public void RemoveAllTowers()
+        {
+            spells?.CancelCurrent();build?.ClearPlacedStructures();
+            int count=map.RemoveAllStructures();
+            message=$"Removed {count} structures. No refund.";
+        }
+        public void ResetAllWaves()
+        {
+            spells?.CancelCurrent();build?.CancelCurrent();
+            map.ClearWaves(true);
+            message="Cleared waves and pending outputs. Tower charge kept.";
+        }
+        public void ClearEnemies()
+        {
+            enemies.ClearSandboxEnemies();
+            // Older scene-authored probes are not kills and do not reward currency.
+            foreach(var target in FindObjectsByType<HexSandboxTarget>(FindObjectsSortMode.None))
+                if(target.gameObject.scene==gameObject.scene){target.gameObject.SetActive(false);Destroy(target.gameObject);}
+            message="Cleared enemies without rewards.";
+        }
+        public void ResetStatistics(){enemies.ResetSandboxDamage();message="Damage statistics reset. Health kept.";}
+
+        private void LateUpdate()
+        {
+            if(!visible||!selected.HasValue||!map.TryGetSurfacePoint(selected.Value,out var point))
+            {if(selection!=null)selection.enabled=false;return;}
+            if(selection==null)
             {
-                var data=buildings.GetByEnum(placement.buildable);
-                if(map.PlaceStructure(placement.cell,data,placement.direction))built++;
+                var shader=Shader.Find("NangClicker/Hex Spell Overlay");if(shader==null)return;
+                selectionMaterial=new Material(shader){name="Sandbox selected hex"};
+                var obj=new GameObject("Sandbox selected hex",typeof(LineRenderer));obj.transform.SetParent(transform,false);
+                selection=obj.GetComponent<LineRenderer>();selection.sharedMaterial=selectionMaterial;
+                selection.useWorldSpace=true;selection.positionCount=7;selection.widthMultiplier=0.035f*map.Spacing;
             }
-            message=$"Preset: {built}/{preset.Length} placed";
+            selection.enabled=true;
+            var color=enemies.CanSpawnSandboxEnemy(selected.Value)?new Color(1,0.85f,0.25f):new Color(1,0.25f,0.2f);
+            selection.startColor=selection.endColor=color;
+            for(int i=0;i<7;i++){
+                float a=i*Mathf.PI/3;
+                var offset=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*map.Spacing/Mathf.Sqrt(3);
+                selection.SetPosition(i,point+map.CellsRoot.rotation*offset+map.CellsRoot.up*0.085f);
+            }
         }
 
-        public void ResetStatistics(){foreach(var target in targets)if(target!=null)target.ResetTarget(false);}
-        public void ResetCooldowns()
+        private void Styles()
         {
-            GetComponent<SpellManager>().ResetCooldowns();
-            map.World.Turrets.ResetCooldowns();
+            float scale=UiScale;
+            if(windowStyle!=null&&Mathf.Approximately(styleScale,scale))return;
+            styleScale=scale;
+            if(panelTexture==null){panelTexture=new Texture2D(1,1);panelTexture.SetPixel(0,0,new Color(0.055f,0.075f,0.095f,0.97f));panelTexture.Apply();}
+            windowStyle=new GUIStyle(GUI.skin.window){fontSize=Mathf.RoundToInt((panelFontSize+3)*scale),padding=new RectOffset(Mathf.RoundToInt(16*scale),Mathf.RoundToInt(16*scale),Mathf.RoundToInt(16*scale),Mathf.RoundToInt(16*scale))};
+            windowStyle.normal.background=windowStyle.onNormal.background=panelTexture;
+            windowStyle.normal.textColor=windowStyle.onNormal.textColor=Color.white;
+            labelStyle=new GUIStyle(GUI.skin.label){fontSize=Mathf.RoundToInt(panelFontSize*scale),wordWrap=true};
+            labelStyle.normal.textColor=Color.white;
+            titleStyle=new GUIStyle(labelStyle){fontSize=Mathf.RoundToInt((panelFontSize+3)*scale),alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold};
+            buttonStyle=new GUIStyle(GUI.skin.button){fontSize=Mathf.RoundToInt(panelFontSize*scale),fixedHeight=42*scale,wordWrap=true};
+            buttonStyle.onNormal.textColor=buttonStyle.onHover.textColor=new Color(1,0.84f,0.3f);
+            toggleStyle=new GUIStyle(buttonStyle){fontSize=Mathf.RoundToInt((panelFontSize-1)*scale),fixedHeight=36*scale};
+            toggleStyle.normal.textColor=Color.white;toggleStyle.onNormal.textColor=new Color(1,0.84f,0.3f);
+            smallStyle=new GUIStyle(labelStyle){fontSize=Mathf.RoundToInt((panelFontSize-3)*scale)};
+            smallStyle.normal.textColor=new Color(0.78f,0.84f,0.88f);
         }
-
-        public void ResetExperiment()
-        {
-            GetComponent<SpellManager>().CancelCurrent();
-            build.ClearPlacedStructures();
-            map.ResetSimulation();
-            if(enemies!=null)enemies.ResetEnemySimulation();
-            ClearTargets();
-            foreach(var target in targetPresets)CreateTarget(target.name,target.route,target.moving);
-            ApplyPreset();
-        }
-
-        public bool AddTarget(HexCoordinate cell)
-        {
-            if(!map.TryGetCellIndex(cell,out int index)||map.GetCellView(index).IsWall||map.World.IsBlocked(cell))
-            {message="Targets need an open floor tile.";return false;}
-            CreateTarget("Training slime "+cell,new[]{cell},false);
-            return true;
-        }
-
-        private void CreateTarget(string name,HexCoordinate[] route,bool moving)
-        {
-            var go=new GameObject(name,typeof(HexSandboxTarget));
-            var target=go.GetComponent<HexSandboxTarget>();target.Configure(map,route,moving);
-            go.transform.position=map.GetSimulationSurface(route[0]);
-            var list=new List<HexSandboxTarget>(targets){target};targets=list.ToArray();
-        }
-
-        public void ClearTargets()
-        {
-            foreach(var target in targets)if(target!=null){target.gameObject.SetActive(false);Destroy(target.gameObject);}
-            targets=Array.Empty<HexSandboxTarget>();
-        }
-
-        private void RemoveTarget(HexSandboxTarget target)
-        {
-            target.gameObject.SetActive(false);Destroy(target.gameObject);
-            var list=new List<HexSandboxTarget>(targets);list.Remove(target);targets=list.ToArray();
-        }
-
-        public void Pause(bool value)
-        {
-            if(value){ownsPause=true;Time.timeScale=0;}
-            else if(ownsPause){ownsPause=false;Time.timeScale=1;}
-        }
-
-        public void StepOnce()
-        {
-            Pause(true);
-            float dt=Time.fixedDeltaTime;
-            map.AdvanceSimulation(dt);
-            if(enemies!=null&&!enemies.SimulationPaused)enemies.AdvanceSimulation(dt);
-            for(int i=0;i<map.CellCount;i++)
-                map.GetCellView(i).ApplyHeight(map.GetCurrentHeight(i)+map.GetTerrainHeight(map.GetCellView(i).Coordinate));
-            Physics.SyncTransforms();
-            foreach(var target in targets)if(target!=null)target.Tick(dt);
-        }
-
-        public void EmitTestPulse(int index,float energy)
-        {
-            if(index<0||index>=sources.Length)return;
-            var item=sources[index];
-            map.World.EmitTurretWave(item.cell,item.direction,energy,1,map.GetTurretWave(Key_HexTurretWavePP.Pulse),map.SimulationSettings);
-            message=$"Injected {energy:0.0} energy at {item.name}";
-        }
-
         private void OnGUI()
         {
             if(!visible)return;
+            Styles();window.width=430*UiScale;
             window.x=Mathf.Clamp(window.x,0,Mathf.Max(0,Screen.width-window.width));
-            window.height=Mathf.Max(300,Screen.height-36);
-            window=GUILayout.Window(GetInstanceID(),window,DrawWindow,"SANDBOX  ·  F1");
+            window.y=Mathf.Clamp(window.y,0,Mathf.Max(0,Screen.height-60));
+            var requested=window;requested.height=1;
+            window=GUILayout.Window(GetInstanceID(),requested,DrawWindow,"",windowStyle);
+            if(Event.current.type==EventType.Repaint)inputRect=window;
+            else{inputRect.position=window.position;inputRect.width=window.width;}
         }
-
         private void DrawWindow(int id)
         {
-            page=GUILayout.Toolbar(page,new[]{"Tools","Turret","Targets"});
-            scroll=GUILayout.BeginScrollView(scroll);
-            if(page==0)DrawTools();
-            else if(page==1)DrawTurret();
-            else DrawTargets();
-            GUILayout.Space(10);
-            GUILayout.Label(message??"");
-            GUILayout.Label($"Waves {map.ActiveWaveCount}  ·  Towers {map.World?.Turrets.States.Count??0}\nPhysical time {map.World?.Time:0.00}s");
-            GUILayout.EndScrollView();
-            GUI.DragWindow(new Rect(0,0,window.width,18));
-        }
-
-        private void DrawTools()
-        {
-            GUILayout.Label("INJECT A PHYSICAL WAVE");
-            var names=new string[sources.Length];
-            for(int i=0;i<names.Length;i++)names[i]=sources[i].name;
-            if(names.Length>0)source=GUILayout.SelectionGrid(source,names,2);
-            inputEnergy=GUILayout.HorizontalSlider(inputEnergy,0.25f,32);
-            if(GUILayout.Button($"Inject · {inputEnergy:0.00} energy",GUILayout.Height(30)))EmitTestPulse(source,inputEnergy);
-            GUILayout.Space(8);
-            if(GUILayout.Button("Reset damage statistics"))ResetStatistics();
-            if(GUILayout.Button("Reset spell + turret cooldowns"))ResetCooldowns();
-            if(GUILayout.Button("Clear turret storage"))map.World.Turrets.ClearStorage();
-            if(GUILayout.Button("Clear physical waves")){GetComponent<SpellManager>().CancelCurrent();map.ClearWaves();}
-            if(GUILayout.Button("Restore the demonstration layout"))ResetExperiment();
-            GUILayout.Space(8);
+            GUILayout.Label("SANDBOX · F1",titleStyle);GUILayout.Space(8*UiScale);
+            if(GUILayout.Button("Repair All Towers",buttonStyle))RepairAllTowers();
+            if(GUILayout.Button("Reset Towers · Remove All",buttonStyle))RemoveAllTowers();
+            if(GUILayout.Button("Reset All Waves",buttonStyle))ResetAllWaves();
+            GUILayout.Space(12*UiScale);
+            GUILayout.Label(selected.HasValue?"Spawn hex: "+selected.Value:"Spawn hex: not selected",labelStyle);
+            enemyType=GUILayout.SelectionGrid(enemyType,EnemyNames,3,buttonStyle);
             GUILayout.BeginHorizontal();
-            if(GUILayout.Button(Time.timeScale==0?"Resume":"Pause"))Pause(Time.timeScale!=0);
-            if(GUILayout.Button("Step 0.02s"))StepOnce();
+            canMove=GUILayout.Toggle(canMove,"Can Move: "+(canMove?"ON":"OFF"),toggleStyle);
+            invincible=GUILayout.Toggle(invincible,"Invincible: "+(invincible?"ON":"OFF"),toggleStyle);
             GUILayout.EndHorizontal();
-            if(enemies!=null){
-                bool run=GUILayout.Toggle(!enemies.SimulationPaused,"Run normal enemy waves");
-                enemies.SimulationPaused=!run;
-            }
-            GUILayout.Label("TAB · spell / construction\n1–9 · select    E · rotate\nHold LMB · chant; release to commit\nHold RMB · demolish a tower\nHover a tower, then open the Turret tab.");
+            using(new GuiEnabled(selected.HasValue&&enemies.CanSpawnSandboxEnemy(selected.Value)))
+                if(GUILayout.Button("Spawn Enemy",buttonStyle))SpawnSelected(EnemyTypes[enemyType],canMove,invincible);
+            GUILayout.Space(8*UiScale);
+            GUILayout.BeginHorizontal();
+            if(GUILayout.Button("Clear Enemies",buttonStyle))ClearEnemies();
+            if(GUILayout.Button("Reset Damage",buttonStyle))ResetStatistics();
+            GUILayout.EndHorizontal();
+            GUILayout.Label($"Enemies: {enemies.SandboxEnemyCount}",smallStyle);
+            GUILayout.Label("MMB · lock spawn hex    F1 · panel",smallStyle);
+            if(!string.IsNullOrEmpty(message))GUILayout.Label(message,smallStyle);
+            GUI.DragWindow(new Rect(0,0,window.width,42*UiScale));
         }
-
-        private void DrawTurret()
+        private readonly struct GuiEnabled:System.IDisposable
         {
-            if(map.World==null||!map.World.Turrets.TryGet(inspected,out var state))
-            {GUILayout.Label("Hover a turret to inspect its live state.");return;}
-            GUILayout.Label(state.Data.displayName+"  "+state.Cell);
-            GUILayout.Label($"Uses {state.UsesLeft}/{state.Data.uses}\nCooldown {Math.Max(0,state.CooldownUntil-map.World.Time):0.00}s\nCollected {state.Collected}\nStored energy {state.StoredEnergy:0.###}");
-            GUILayout.Label($"Received {state.ReceivedCount}\nOutputs {state.OutputCount}\nBlocked contacts {state.ReflectedCount}\nLast input {state.LastInputEnergy:0.###}\nLast output {state.LastOutputEnergy:0.###}");
-            for(int i=0;i<state.Data.inputs.Length;i++)GUILayout.Label("IN  "+state.InputCell(i));
-            for(int i=0;i<state.Data.outputs.Length;i++)GUILayout.Label("OUT "+state.OutputCell(i));
+            private readonly bool previous;
+            public GuiEnabled(bool enabled){previous=GUI.enabled;GUI.enabled=previous&&enabled;}
+            public void Dispose(){GUI.enabled=previous;}
         }
-
-        private void DrawTargets()
-        {
-            GUILayout.Label("Hover a floor tile, then add a target here.");
-            if(GUILayout.Button("Add target at "+inspected))AddTarget(inspected);
-            if(GUILayout.Button("Remove all training targets"))ClearTargets();
-            GUILayout.Space(8);
-            foreach(var target in targets)
-            {
-                if(target==null)continue;
-                GUILayout.Label(target.name+"  "+target.Cell);
-                var stats=target.Statistics;
-                GUILayout.Label($"∞ HP   ·   {stats.totalDamage} damage\nMax hit {stats.highestHit}   ·   {stats.hurtCount} hits\nAverage {target.AverageDps:0.00} DPS");
-                target.Moving=GUILayout.Toggle(target.Moving,"Moving target");
-                if(GUILayout.Button("Reset this target's damage"))target.ResetTarget(false);
-                if(GUILayout.Button("Remove this target")){RemoveTarget(target);break;}
-                GUILayout.Space(8);
-            }
-        }
-
+        private void OnDisable(){if(selection!=null)selection.enabled=false;}
         private void OnDestroy()
         {
-            if(ownsPause)Time.timeScale=1;
+            if(selectionMaterial!=null)Destroy(selectionMaterial);
+            if(panelTexture!=null)Destroy(panelTexture);
             if(active==this)active=null;
         }
     }
 }
-

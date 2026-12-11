@@ -14,9 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexEnemyProperty
   enumKey: 2
   stringKey: 
-  displayName: Moss Slime
-  sprite: {fileID: 21300000, guid: 046cd14e474494347927d4abb766baea, type: 3}
+  infiniteHealth: 0
+  displayName: Slime
+  sprite: {fileID: 21300000, guid: a9a796bac0892654689bd298cd3e36b7, type: 3}
   maxHealth: 22
   moveSpeed: 0.38
   visualSize: 0.72
+  visibleHeightFraction: 0.8172043
   baseDamage: 1
+  currencyReward: 8

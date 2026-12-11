@@ -21,7 +21,7 @@ MonoBehaviour:
   outputs: 01000000
   outputWeights:
   - 1
-  uses: 3
+  uses: 8
   cooldownSeconds: 5
   triggerHeight: 0.008
   rearmRatio: 0.3
@@ -29,6 +29,17 @@ MonoBehaviour:
   captureSeconds: 0.4
   outputDelay: 0.035
   energyGain: 1
+  wave: 1
+  propagationLength: 6
+  requiredEnergy: 1
+  receptionEfficiency: 1
+  outputEnergy: 100
+  attackInterval: 0.5
+  cannonEffect: 0
+  attractionRadius: 4
+  attractionSeconds: 8
+  pullSpeed: 0.45
+  sinkDepth: 0.65
+  sinkTransitionSeconds: 0.6
   mergeWindow: 4
   collectCount: 3
-  wave: 1

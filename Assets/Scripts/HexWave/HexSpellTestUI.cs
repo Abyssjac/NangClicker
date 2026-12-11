@@ -15,7 +15,9 @@ namespace NangClicker.HexWave
         private TMP_Text[] cooldownLabels;
         private Button[] buttons;
         private HexBuildManager building;
-        private TMP_Text modeLabel;
+        private TMP_Text modeLabel, currencyLabel, unlockLabel;
+        private TMP_Text[] priceLabels;
+        private Button unlockButton;
         private static HexSpellTestUI active;
         private Texture2D portraitShade, footerShade;
 
@@ -46,9 +48,18 @@ namespace NangClicker.HexWave
             panel = MakeRect("Spell Slots", root.transform, new Vector2(count * 88, 82), slotOffset);
             if (building != null)
             {
-                modeLabel = MakeText("Action mode", root.transform, new Vector2(440, 32), slotOffset + Vector2.up * 83, 19);
+                modeLabel = MakeText("Action mode", root.transform, new Vector2(900, 32), slotOffset + Vector2.up * 83, 19);
                 modeLabel.alignment = TextAlignmentOptions.MidlineLeft;
             }
+            currencyLabel = MakeText("Currency", root.transform, new Vector2(520, 40), new Vector2(42, -28), 24);
+            currencyLabel.rectTransform.anchorMin = currencyLabel.rectTransform.anchorMax = currencyLabel.rectTransform.pivot = new Vector2(0, 1);
+            currencyLabel.alignment = TextAlignmentOptions.MidlineLeft;
+            var unlockRect = MakeRect("Unlock selected tower", root.transform, new Vector2(420, 32), slotOffset + Vector2.up * 120);
+            var unlockFace = unlockRect.gameObject.AddComponent<Image>(); unlockFace.color = new Color(0.12f, 0.25f, 0.28f, 0.95f);
+            unlockButton = unlockRect.gameObject.AddComponent<Button>();
+            unlockLabel = MakeText("Unlock price", unlockRect, new Vector2(420, 32), Vector2.zero, 19);
+            unlockButton.onClick.AddListener(() => { if (building != null && building.BuildMode) building.Economy.TryUnlock(building.GetBuildable(building.SelectedSlot)); });
+            priceLabels = new TMP_Text[count];
             frames = new Image[count];
             icons = new Image[count];
             cooldownLabels = new TMP_Text[count];
@@ -75,8 +86,9 @@ namespace NangClicker.HexWave
                 icons[i].preserveAspect = true;
                 icons[i].raycastTarget = false;
 
-                MakeText("Hotkey", slot, new Vector2(19, 20), new Vector2(3, 4), 15).text = (i + 1).ToString();
-                cooldownLabels[i] = MakeText("Cooldown", slot, new Vector2(73, 46), new Vector2(3, 15), 26);
+                MakeText("Hotkey", slot, new Vector2(19, 20), new Vector2(3, 56), 13).text = (i + 1).ToString();
+                cooldownLabels[i] = MakeText("Cooldown", slot, new Vector2(73, 42), new Vector2(3, 27), 25);
+                priceLabels[i] = MakeText("Build price", slot, new Vector2(70, 18), new Vector2(4, 6), 13);
             }
 
             if (EventSystem.current == null)
@@ -91,6 +103,16 @@ namespace NangClicker.HexWave
         {
             if (frames == null || manager == null) return;
             bool buildMode = building != null && building.BuildMode;
+            var wallet = building != null && building.Economy != null ? building.Economy.Wallet : null;
+            currencyLabel.text = wallet == null ? "Currency unavailable" : wallet.Infinite ? $"GOLD  ∞   [F8]   (balance {wallet.Balance})" : $"GOLD  {wallet.Available}   [F8] ∞";
+            var selectedBuildable = buildMode ? building.GetBuildable(building.SelectedSlot) : null;
+            bool lockedSelection = selectedBuildable != null && (wallet == null || !wallet.IsUnlocked(selectedBuildable.EnumKey));
+            unlockButton.gameObject.SetActive(lockedSelection);
+            if (lockedSelection)
+            {
+                unlockLabel.text = $"UNLOCK {selectedBuildable.displayName} · {selectedBuildable.unlockCost} GOLD";
+                unlockButton.interactable = wallet != null && wallet.CanAfford(selectedBuildable.unlockCost) && Time.timeScale > 0;
+            }
             panel.sizeDelta = new Vector2((buildMode ? building.SlotCount : manager.Slots.Length) * 88, 82);
             if (modeLabel != null) modeLabel.text = buildMode ? "BUILD  ·  " + building.Status : "SPELLS   [TAB] BUILD";
             for (int i = 0; i < frames.Length; i++)
@@ -103,9 +125,11 @@ namespace NangClicker.HexWave
                 frames[i].color = selected ? new Color(1, 0.76f, 0.36f) : new Color(0.39f, 0.51f, 0.52f);
                 icons[i].sprite = structure != null ? structure.icon : spell != null ? spell.icon : null;
                 icons[i].enabled = icons[i].sprite != null;
-                icons[i].color = buildMode && structure != null ? structure.color : cooldown > 0 ? new Color(0.42f, 0.47f, 0.47f) :
+                bool locked = structure != null && (wallet == null || !wallet.IsUnlocked(structure.EnumKey));
+                priceLabels[i].text = structure == null ? "" : locked ? $"Unlock {structure.unlockCost}" : $"Build {structure.buildCost}";
+                icons[i].color = locked ? new Color(0.25f, 0.25f, 0.25f) : buildMode && structure != null ? structure.color : cooldown > 0 ? new Color(0.42f, 0.47f, 0.47f) :
                     selected ? Color.white : new Color(0.68f, 0.77f, 0.79f);
-                cooldownLabels[i].text = buildMode && structure != null && structure.kind == HexBuildableKind.Turret
+                cooldownLabels[i].text = locked ? "LOCK" : buildMode && structure != null && structure.kind == HexBuildableKind.Turret
                     ? HexTurretVisualManager.Symbol(manager.WaveManager.GetTurret(structure.turret))
                     : cooldown > 0 ? $"{cooldown:0.0}" : "";
                 buttons[i].interactable = (structure != null || spell != null) && Time.timeScale > 0;

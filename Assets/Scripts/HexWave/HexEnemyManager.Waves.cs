@@ -20,12 +20,19 @@ namespace NangClicker.HexWave
         {
             public HexEnemyProperty data;
             public Transform view;
+            public HexEnemyBounceVisual bounce;
             public int hp;
             public HexTrainingTarget training;
             public TMP_Text healthText;
             public HexCoordinate from, to, cell;
             public Vector3 position, previousPosition;
             public float fraction;
+            public int attractionId;
+            public bool canMove=true,invincible;
+            public HexCoordinate home;
+            public int routeVersion=-1;
+            public double firstDamageTime=-1;
+            public readonly Dictionary<HexCoordinate,int> routes=new Dictionary<HexCoordinate,int>();
         }
 
         private struct Spawn
@@ -198,18 +205,25 @@ namespace NangClicker.HexWave
 
         private void SpawnEnemy(HexEnemyProperty data)
         {
-            var cell = activePortal.Cell;
-            var instance = new GameObject(data.displayName, typeof(SpriteRenderer), typeof(HexFacingCamera));
+            CreateMovingEnemy(data,activePortal.Cell,true,data.infiniteHealth);
+        }
+
+        private MovingEnemy CreateMovingEnemy(HexEnemyProperty data,HexCoordinate cell,bool canMove,bool invincible)
+        {
+            var instance = new GameObject(data.displayName, typeof(HexFacingCamera));
             instance.transform.SetParent(transform, true);
-            var sprite = instance.GetComponent<SpriteRenderer>();
+            var body = new GameObject("Body",typeof(SpriteRenderer));body.transform.SetParent(instance.transform,false);
+            var sprite = body.GetComponent<SpriteRenderer>();
             sprite.sprite = data.sprite;
             float spriteHeight = Mathf.Max(0.01f, data.sprite.bounds.size.y);
-            instance.transform.localScale = Vector3.one * data.visualSize / spriteHeight;
+            instance.transform.localScale = Vector3.one * data.visualSize / (spriteHeight * Mathf.Clamp(data.visibleHeightFraction,0.01f,1));
             var position = waveManager.GetSimulationSurface(cell);
             instance.transform.position = position + Vector3.up * 0.025f;
             var healthText = CreateHealthText(instance.transform, data);
-            movingEnemies.Add(new MovingEnemy
-            { data = data, hp = data.maxHealth, healthText = healthText, from = cell, to = cell, cell = cell, position = position, previousPosition = position, view = instance.transform });
+            var bounce=instance.AddComponent<HexEnemyBounceVisual>();bounce.Initialize(body.transform,data,healthText.transform);
+            var enemy=new MovingEnemy
+            { bounce=bounce, data = data, hp = data.maxHealth, healthText = healthText, from = cell, to = cell, cell = cell, home=cell, canMove=canMove,invincible=invincible, position = position, previousPosition = position, view = instance.transform };
+            movingEnemies.Add(enemy);return enemy;
         }
 
         private TMP_Text CreateHealthText(Transform parent, HexEnemyProperty data)
@@ -232,13 +246,25 @@ namespace NangClicker.HexWave
 
         private bool AdvanceEnemy(MovingEnemy enemy, float dt)
         {
-            float movement = enemy.data.moveSpeed * dt;
+            var attraction = waveManager.World.Attraction.Select(enemy.cell, enemy.attractionId);
+            int owner = attraction != null ? attraction.Id : 0;
+            if(manualSandbox)EnsureSandboxRoutes(enemy);
+            var routes = attraction != null ? attraction.Routes : manualSandbox ? enemy.routes : distanceField;
+            if (owner != enemy.attractionId)
+            {
+                enemy.attractionId = owner;
+                // Reverse an existing edge without changing world position when the new goal is behind us.
+                if (enemy.from != enemy.to && routes.TryGetValue(enemy.from, out int fromDistance) &&
+                    (!routes.TryGetValue(enemy.to, out int toDistance) || fromDistance < toDistance))
+                { var previous = enemy.from; enemy.from = enemy.to; enemy.to = previous; enemy.fraction = 1 - enemy.fraction; }
+            }
+            float movement = (attraction != null ? attraction.Data.pullSpeed : manualSandbox && !enemy.canMove ? 0 : enemy.data.moveSpeed) * dt;
             while (movement > 0)
             {
                 if (enemy.from == enemy.to)
                 {
-                    if (enemy.cell == HexCoordinate.Origin) return true;
-                    if (!PickNextCell(enemy.from, out enemy.to)) break;
+                    if (!manualSandbox && attraction == null && enemy.cell == HexCoordinate.Origin) return true;
+                    if (!PickRouteCell(routes, enemy.from, out enemy.to)) break;
                 }
 
                 if (!waveManager.TryGetCellIndex(enemy.to, out int index) || waveManager.IsNavigationBlocked(index))
@@ -260,7 +286,7 @@ namespace NangClicker.HexWave
                 enemy.from = enemy.to;
                 enemy.fraction = 0;
                 enemy.cell = enemy.from;
-                if (enemy.cell == HexCoordinate.Origin) return true;
+                if (!manualSandbox && attraction == null && enemy.cell == HexCoordinate.Origin) return true;
             }
 
             Vector3 a = waveManager.GetSimulationSurface(enemy.from);
@@ -269,7 +295,7 @@ namespace NangClicker.HexWave
             if (Mathf.Abs(enemy.fraction - 0.5f) > 0.00001f &&
                 waveManager.TryGetCellAtWorld(enemy.position, out var occupied))
                 enemy.cell = occupied.Coordinate;
-            return enemy.cell == HexCoordinate.Origin;
+            return !manualSandbox && attraction == null && enemy.cell == HexCoordinate.Origin;
         }
 
         private float SegmentLength(MovingEnemy enemy)
@@ -281,13 +307,18 @@ namespace NangClicker.HexWave
 
         private bool PickNextCell(HexCoordinate current, out HexCoordinate next)
         {
+            return PickRouteCell(distanceField, current, out next);
+        }
+
+        private bool PickRouteCell(Dictionary<HexCoordinate, int> routes, HexCoordinate current, out HexCoordinate next)
+        {
             next = current;
-            if (!distanceField.TryGetValue(current, out int distance) || distance == 0) return false;
+            if (!routes.TryGetValue(current, out int distance) || distance == 0) return false;
             coordinateBuffer.Clear();
             for (int direction = 0; direction < 6; direction++)
             {
                 HexCoordinate neighbor = current.GetNeighbor(direction);
-                if (distanceField.TryGetValue(neighbor, out int adjacentDistance) && adjacentDistance < distance)
+                if (routes.TryGetValue(neighbor, out int adjacentDistance) && adjacentDistance < distance)
                     coordinateBuffer.Add(neighbor);
             }
             if (coordinateBuffer.Count == 0) return false;
@@ -297,8 +328,8 @@ namespace NangClicker.HexWave
 
         private void LateUpdate()
         {
-            if (!usePortalWaves) return;
-            float blend = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+            if (!usePortalWaves && !manualSandbox) return;
+            float blend = Time.timeScale==0 ? 1 : Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
             foreach (var enemy in movingEnemies)
             {
                 Vector3 a = waveManager.TryGetSurfacePoint(enemy.from, out var surfaceA) ? surfaceA : enemy.position;
@@ -306,6 +337,8 @@ namespace NangClicker.HexWave
                 Vector3 position = Vector3.Lerp(enemy.previousPosition, enemy.position, blend);
                 position.y = Mathf.Lerp(a.y, b.y, enemy.fraction) + 0.025f;
                 enemy.view.position = position;
+                if(enemy.bounce!=null && waveManager.TryGetCellIndex(enemy.cell,out int index))
+                    enemy.bounce.ObserveWave(waveManager.GetDamageHeight(index),waveManager.World.Velocity(enemy.cell));
             }
         }
 
@@ -318,16 +351,31 @@ namespace NangClicker.HexWave
                 if (!waveManager.TryGetCellIndex(enemy.cell, out int index)) continue;
                 long damage = HexWaveDamage.Evaluate(waveManager.GetDamageHeight(index), settings);
                 if (damage <= 0) continue;
-                if (enemy.data.infiniteHealth)
+                if(manualSandbox)
                 {
-                    enemy.training.Sample(waveManager.GetDamageHeight(index), settings, simulationClock);
-                    enemy.training.damageHistory.Clear();
-                    if (enemy.healthText != null) enemy.healthText.text = $"∞  ·  {enemy.training.totalDamage} DMG";
+                    if(enemy.training==null)enemy.training=new HexTrainingTarget {coordinate=enemy.cell};
+                    enemy.training.coordinate=enemy.cell;enemy.training.Sample(waveManager.GetDamageHeight(index),settings,simulationClock);
+                    while(enemy.training.damageHistory.Count>0&&enemy.training.damageHistory[0].x<simulationClock-10)enemy.training.damageHistory.RemoveAt(0);
+                    if(enemy.firstDamageTime<0)enemy.firstDamageTime=simulationClock-settings.interval;
+                }
+                if (enemy.invincible)
+                {
+                    if (enemy.training == null) enemy.training = new HexTrainingTarget { coordinate = enemy.cell };
+                    if(!manualSandbox)enemy.training.Sample(waveManager.GetDamageHeight(index), settings, simulationClock);
+                    if(!manualSandbox)enemy.training.damageHistory.Clear();
+                    if(manualSandbox)RefreshSandboxLabel(enemy);
+                    else if (enemy.healthText != null) enemy.healthText.text = $"∞  ·  {enemy.training.totalDamage} DMG";
                     continue;
                 }
                 enemy.hp = (int)Math.Max(0, enemy.hp - damage);
                 if (enemy.healthText != null) enemy.healthText.text = $"{enemy.hp} / {enemy.data.maxHealth}";
-                if (enemy.hp == 0) RemoveEnemy(i);
+                if(manualSandbox)RefreshSandboxLabel(enemy);
+                if (enemy.hp == 0)
+                {
+                    GetComponent<HexEconomyManager>()?.RewardKill(enemy.data, enemy.position);
+                    GetComponent<HexGameplayAudioController>()?.EnemyDefeated();
+                    RemoveEnemy(i);
+                }
             }
         }
 

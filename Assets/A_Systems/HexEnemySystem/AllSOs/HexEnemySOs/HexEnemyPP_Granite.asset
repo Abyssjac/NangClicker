@@ -14,9 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexEnemyProperty
   enumKey: 3
   stringKey: 
-  displayName: Granite Slime
-  sprite: {fileID: 21300000, guid: 45a5c0a26939a984699d648e8f399f5c, type: 3}
+  infiniteHealth: 0
+  displayName: Spellbook
+  sprite: {fileID: 21300000, guid: ec2dad293e7148c40a80c8b3da3288c1, type: 3}
   maxHealth: 46
   moveSpeed: 0.25
   visualSize: 0.89
+  visibleHeightFraction: 0.71505374
   baseDamage: 2
+  currencyReward: 12

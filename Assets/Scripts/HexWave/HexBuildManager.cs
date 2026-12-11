@@ -5,12 +5,13 @@ using UnityEngine.EventSystems;
 
 namespace NangClicker.HexWave
 {
-    [DefaultExecutionOrder(-55), DisallowMultipleComponent, RequireComponent(typeof(HexWaveManager), typeof(SpellManager))]
+    [DefaultExecutionOrder(-55), DisallowMultipleComponent, RequireComponent(typeof(HexWaveManager), typeof(SpellManager), typeof(HexEconomyManager))]
     public sealed class HexBuildManager : MonoBehaviour
     {
         [SerializeField] private Camera inputCamera;
         [SerializeField] private Key_HexBuildablePP[] slots =
-            { Key_HexBuildablePP.AbsorbWall, Key_HexBuildablePP.RelayWall, Key_HexBuildablePP.SpellTower };
+            { Key_HexBuildablePP.LineCannon, Key_HexBuildablePP.Amplifier, Key_HexBuildablePP.Reservoir,
+                Key_HexBuildablePP.FanCannon, Key_HexBuildablePP.RingCannon, Key_HexBuildablePP.Attractor, Key_HexBuildablePP.AbsorbWall };
 
         private sealed class Structure
         {
@@ -30,11 +31,17 @@ namespace NangClicker.HexWave
         private ChantVisualController chant;
         private PlayerAgent lockedPlayer;
         private HexBuildableProperty pending;
+        private HexEconomyManager economy;
+        private HexWallet.Reservation payment;
+        private HexTurretState pendingRepair;
+        public HexEconomyManager Economy => economy;
+        public bool IsRepairing => pendingRepair != null;
         private HexCoordinate pendingCell;
         private int pendingDirection;
         private float elapsed;
         private LineRenderer[] preview;
         private Material markerMaterial;
+        private HexTurretRangeRenderer ranges;
         private HexCoordinate checkedCell;
         private int checkedVersion = -1;
         private double checkedUntil;
@@ -50,13 +57,16 @@ namespace NangClicker.HexWave
         public bool BuildMode { get; private set; }
         public int SelectedSlot { get; private set; }
         public int Direction { get; private set; }
-        public float ChargeProgress => pending != null ? Mathf.Clamp01(elapsed / Mathf.Max(0.1f, pending.chargeDuration)) : 0;
+        public float ChargeProgress => pending != null ? Mathf.Clamp01(elapsed / Mathf.Max(0.1f, pendingRepair != null ? pending.repairDuration : pending.chargeDuration)) : 0;
         public string Status { get; private set; }
         public void Configure(Camera camera) => inputCamera = camera;
 
         private void Awake()
         {
             map = GetComponent<HexWaveManager>();
+            economy = GetComponent<HexEconomyManager>();
+            ranges=GetComponent<HexTurretRangeRenderer>();
+            if(ranges==null)ranges=gameObject.AddComponent<HexTurretRangeRenderer>();
             spells = GetComponent<SpellManager>();
             chant = GetComponent<ChantVisualController>();
             if (inputCamera == null) inputCamera = Camera.main;
@@ -126,7 +136,7 @@ namespace NangClicker.HexWave
                 if (!Input.GetMouseButton(0)) { Finish(false); return; }
                 elapsed += Time.deltaTime;
                 chant?.UpdateBuildingChant(ChargeProgress);
-                Status = ChargeProgress >= 1 ? "Release to build" : "Chanting";
+                Status = ChargeProgress >= 1 ? pendingRepair != null ? "Release to repair" : "Release to build" : pendingRepair != null ? "Repairing" : "Chanting";
                 ShowPreview(pendingCell, pending, pendingDirection, true);
                 return;
             }
@@ -142,12 +152,20 @@ namespace NangClicker.HexWave
                 return;
             }
 
-            bool allowed = CanPreview(tile);
-            if (!allowed) Status = tile.IsBuildableFloor
+            bool repair = IsRepairSite(tile.Coordinate, buildable, out _);
+            bool owned = economy.Wallet != null && economy.Wallet.IsUnlocked(buildable.EnumKey);
+            bool affordable = owned && economy.Wallet.CanAfford(repair ? buildable.repairCost : buildable.buildCost);
+            bool allowed = affordable && (repair || CanPreview(tile));
+            if (!owned) Status = "Locked · select and click Unlock";
+            else if (!affordable) Status = "Not enough currency";
+            else if (repair) Status = $"Hold LMB to repair · {buildable.repairCost}";
+            else if (!allowed) Status = tile.IsBuildableFloor
                 ? "Occupied or needed for a route" : "Choose a marked buildable hex";
             ShowPreview(tile.Coordinate, buildable, Direction, allowed);
             if (allowed && Input.GetMouseButtonDown(0)) Begin(buildable, tile.Coordinate);
         }
+
+        public void CancelCurrent() => Finish(false);
 
         public void ClearPlacedStructures()
         {
@@ -212,10 +230,22 @@ namespace NangClicker.HexWave
             return cachedBuildAllowed;
         }
 
+        public bool IsRepairSite(HexCoordinate cell, HexBuildableProperty buildable, out HexTurretState state)
+        {
+            state = null;
+            return buildable != null && buildable.kind == HexBuildableKind.Turret && map.World != null &&
+                map.World.Turrets.TryGet(cell, out state) && state.IsBroken && state.Data.EnumKey == buildable.turret;
+        }
+
         private void Begin(HexBuildableProperty buildable, HexCoordinate cell)
         {
             var player = PlayerManager.Instance != null ? PlayerManager.Instance.ActivePlayer : null;
-            if (player == null || !map.CanRaiseTerrainAt(cell)) return;
+            if (player == null || buildable == null || economy.Wallet == null || !economy.Wallet.IsUnlocked(buildable.EnumKey)) return;
+            bool repair = IsRepairSite(cell, buildable, out var repairState);
+            if (!repair && !map.CanRaiseTerrainAt(cell)) return;
+            payment = economy.Wallet.Reserve(repair ? buildable.repairCost : buildable.buildCost);
+            if (payment == null) return;
+            pendingRepair = repair ? repairState : null;
             pending = buildable;
             pendingCell = cell;
             pendingDirection = Direction;
@@ -228,8 +258,11 @@ namespace NangClicker.HexWave
         private void Finish(bool commit)
         {
             if (pending == null) return;
-            bool built = commit && map.PlaceStructure(pendingCell, pending, pendingDirection);
-            if (built)
+            bool repair = pendingRepair != null;
+            bool built = commit && (repair ? map.World.Turrets.Repair(pendingRepair) : map.PlaceStructure(pendingCell, pending, pendingDirection));
+            if (built) payment.Commit();
+            payment?.Dispose(); payment = null;
+            if (built && !repair)
             {
                 structures.Add(new Structure
                 {
@@ -238,11 +271,14 @@ namespace NangClicker.HexWave
                 });
                 Status = pending.displayName + " built";
             }
-            else if (commit) Status = "Build site changed";
+            else if (built) Status = pending.displayName + " repaired";
+            else if (commit) Status = "Build / repair site changed";
             pending = null;
+            pendingRepair = null;
             if (lockedPlayer != null) lockedPlayer.ReleaseMovementLock(this);
             lockedPlayer = null;
-            chant?.Finish(built);
+            chant?.Finish(built, false);
+            if(built)GetComponent<HexGameplayAudioController>()?.BuildComplete();
             HidePreview();
         }
 
@@ -281,6 +317,8 @@ namespace NangClicker.HexWave
 
         private void ShowPreview(HexCoordinate cell, HexBuildableProperty data, int direction, bool valid)
         {
+            if(data.kind==HexBuildableKind.Turret)ranges?.ShowBuildPreview(map.GetTurret(data.turret),cell,direction,valid);
+            else ranges?.HideBuildPreview();
             if (preview == null) preview = CreateMarkers();
             if (preview == null) return;
             preview[0].transform.parent.gameObject.SetActive(true);
@@ -289,6 +327,7 @@ namespace NangClicker.HexWave
 
         private void HidePreview()
         {
+            ranges?.HideBuildPreview();
             if (preview != null) preview[0].transform.parent.gameObject.SetActive(false);
         }
 
@@ -353,7 +392,7 @@ namespace NangClicker.HexWave
         private void DrawTurretPorts(LineRenderer[] lines, HexCoordinate cell, HexBuildableProperty data, int direction, Color color)
         {
             var turret = map.GetTurret(data.turret);
-            int ports = turret == null ? 0 : turret.inputs.Length + turret.outputs.Length;
+            int ports = turret == null ? 0 : turret.inputs.Length + (turret.cannonEffect == HexCannonEffect.Attraction ? 0 : turret.outputs.Length);
             for (int i = 0; i < 6; i++)
             {
                 var line = lines[i + 1]; line.enabled = i < ports;

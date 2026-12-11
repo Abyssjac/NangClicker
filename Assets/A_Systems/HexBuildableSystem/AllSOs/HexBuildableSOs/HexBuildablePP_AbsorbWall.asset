@@ -14,12 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexBuildableProperty
   enumKey: 1
   stringKey: 
+  unlockCost: 20
+  buildCost: 10
+  repairCost: 0
+  repairDuration: 2
+  turret: 0
   displayName: Absorption Wall
   icon: {fileID: 21300000, guid: ec2d8a48cee1b8b4693d6c28f9120aef, type: 3}
   kind: 0
   color: {r: 0.36, g: 0.78, b: 0.98, a: 1}
   chargeDuration: 4
-  chantCue: {fileID: 0}
   height: 1.05
   holdSeconds: 35
   inputDirections: 0300000004000000
