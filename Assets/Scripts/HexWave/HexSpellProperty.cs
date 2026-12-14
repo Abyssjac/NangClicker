@@ -8,7 +8,7 @@ namespace NangClicker.HexWave
 {
     public enum Key_HexSpellPP { None = 0, Line = 1, Triangle = 2, ChargedTriangle = 3, StairHammer = 4,
             Spell_HighStrike = 10, RaiseTerrain = 11, DefensePulse = 12, CommonAttack = 13, CircleAttack = 14, ArcAttack = 15,
-        Convergence = 5, ResonanceCage = 6, RingEcho = 7, SinkRebound = 8, Aftershock = 9 }
+        Convergence = 5, ResonanceCage = 6, RingEcho = 7, SinkRebound = 8, Aftershock = 9, Pulse = 16 }
     public enum HexSpellEdgeMode { Absorb = 0, Free = 1, Fixed = 2, Amplify = 3 }
     public enum HexSpellEventMode { Impulse = 0, LiftAndRelease = 1 }
 

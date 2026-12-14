@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace NangClicker.HexWave
 {
-    public enum Key_HexTurretPP { None, Amplifier, Redirector, Splitter, Merger, Reservoir, LineCannon, FanCannon, RingCannon, Attractor, OmniSplitter, RotaryRouter }
+    public enum Key_HexTurretPP { None, Amplifier, Redirector, Splitter, Merger, Reservoir, LineCannon, FanCannon, RingCannon, Attractor, OmniSplitter, RotaryRouter, WideSplitter }
     public enum HexCannonEffect { Wave, Attraction }
     public enum HexTurretKind { Amplifier, Redirector, Splitter, Merger, Reservoir, Cannon, RotaryRouter }
 

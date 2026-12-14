@@ -16,7 +16,7 @@ MonoBehaviour:
   stringKey: 
   displayName: RingCannon
   kind: 5
-  color: {r: 0.95, g: 0.62396014, b: 0.32299998, a: 1}
+  color: {r: 0.85490197, g: 0.3019608, b: 0.5882353, a: 1}
   inputs: 030000000400000005000000
   outputs: 01000000
   outputWeights:

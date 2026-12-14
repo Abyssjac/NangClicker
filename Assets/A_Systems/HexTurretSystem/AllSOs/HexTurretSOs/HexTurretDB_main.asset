@@ -24,4 +24,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 779ff761f26064e44bfe1f69916c7d6b, type: 2}
   - {fileID: 11400000, guid: 7b01a0f7f2eba544d9766aa003ace2f7, type: 2}
   - {fileID: 11400000, guid: a7c8df7e2651c8f4a9d641696bd6da51, type: 2}
+  - {fileID: 11400000, guid: 8ed110db107f2894497cf24a4208eea8, type: 2}
   scanFolder: A_Systems/HexTurretSystem/AllSOs/HexTurretSOs

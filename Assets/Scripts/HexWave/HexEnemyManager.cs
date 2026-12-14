@@ -276,6 +276,7 @@ namespace NangClicker.HexWave
             rebuildingNavigation = true;
             try
             {
+                spawnBags.Clear();
                 distanceField.Clear();
                 spawnCandidates.Clear();
                 navigationReady = false;
@@ -417,6 +418,7 @@ namespace NangClicker.HexWave
         public void ResetEnemySimulation()
         {
             for (int i = movingEnemies.Count - 1; i >= 0; i--) RemoveEnemy(i);
+            ResetShowcase();
             stacksByCell.Clear();
             snapshotBuffer.Clear();
             nextStackId = 1;

@@ -1,0 +1,90 @@
+终局演示沙盒 · 设计与验证说明
+
+开始体验
+打开 Assets/Scenes/S_SandBox_Endgame.unity，直接 Play。无需 Inspector 设置。
+半径 14，共 631 格。使用 F1 收起或展开右侧面板，V 继续控制范围显示。
+玩家出生在轴坐标 (-7,1)，向右上方的金色标记 (-6,1) 释放 Common Attack。
+也可点击 Trigger chain reaction，发射能量 10 的真实定向波，经过第一座放大器进入网络。
+Triple Cannon 从零开始要两次满输出才能齐射。50% charge on load / reset 勾选后重置才生效。
+切换预设会重置双方。Reset turrets 重置施法、玩家额外建造、聚怪、耐久、储能与在途波，
+保留当前敌人和刷新队列，占据预设格的敌人移到邻近可达空格。Reset enemies 不影响塔。
+Auto repair 只在本场景启用，耗尽且已结束输出的塔自动维修，不会提前清空正在工作的塔。
+场景保留 000 寻路目标，到达只计 Escaped。无失败界面，无自动刷怪。
+只用于编辑器直接运行，未加入 Build Settings 或 MySceneManager 的 sceneEntries。
+旧关卡沿用各自的经济规则，默认九槽运行时追加第十槽，原先的短自定义栏不变。
+
+设计工具
+Tools > Hex Wave > Grid Painter > Turrets 选择布局资产，Load preset 加载到场景的初始布局。
+Save as preset 使用选中格、当前方向作为测试波起点和朝向。Overwrite preset 只替换塔列表。
+新沙盒启动会使用 HexShowcaseController.layouts 中的第一套，编辑后需要覆盖或替换对应预设。
+Tools > Hex Wave > Verify endgame layouts 在独立模拟中检查两套塔，发送三次测试波。
+也可使用 Verify preset on map 检查选定布局。输出包括每塔收到波及输出次数，未接通的塔会报错。
+运行中的玩家手动调整不会回写布局资产。
+
+参数入口
+HexEnemyPortal.Spawn Radius 默认为 2。0 恢复单点。门附近按可通行路径选格，打乱后不放回。
+HexEnemyManager 的 Portal routing 控制绕行。默认概率 0.5，连续最多一次，最后 2 格直奔目标。
+仅在有同距离候选时才会绕行，不后退。Prefer Open Cells 默认关闭。聚怪与手动漫游保留原路线。
+Knockup Height Multiplier 默认 1，0 禁用。系数乘在单个敌人原高度上限处理之后，仅影响表现。
+HexTurretVisualManager 的 Outline Width 与 Outline Color 控制描边。破损、收波、输出与充能控制发光。
+旋转时沿用三张白纹素材的透明度，保留原有着色与粒子半径。未修改素材、人物面板或法阵 Shader。
+
+文件清单（新增资源及文件夹的 .meta 为 Unity 标识文件）
+Assets/Scenes/S_SandBox_Endgame.unity  新建三门地图，包含角色、服务、相机及独立面板。
+Assets/Resources/HexTurretToon.shader  三阶明暗、轮廓和核心发光，Resources 确保可加载。
+Assets/Scripts/HexWave/
+  HexShowcaseController.cs  F1 面板、切换预设、自动修复、半充能、金色标记、经济和控制。
+  HexTurretLayoutPreset.cs  保存炮台坐标、朝向、起点和推荐玩家位置。
+  HexSandboxController.cs  扩展输入隔离，处理新面板的屏幕范围。
+  HexBuildManager.cs  十槽及 0 键、维修进度。
+  HexSpellTestUI.cs  第十格使用 0 热键标识。
+  HexBuildableProperty.cs  追加 WideSplitter 建造键，旧序号保留。
+  HexTurretProperty.cs  追加 WideSplitter 炮台键，复用原三分流逻辑。
+  HexTurretVisualManager.cs  部件分色、造型、输入输出闪光、维修反馈、隐藏标签。
+  HexEnemyPortal.cs  半径字段。
+  HexEnemyManager.cs  拓扑更新后刷新出生候选，重置时清理演示队列。
+  HexEnemyManager.Routing.cs  出生候选、绕行、拥挤权重、波次请求与统计、重置让位。
+  HexEnemyManager.Waves.cs  多门批次、手动调度、普通关卡生成、击杀和逃脱统计、击飞倍率。
+  HexEnemyWaveProperty.cs  追加五个波次键。
+  HexEnemyBounceVisual.cs  单次击飞，空中忽略重复触发，落地静稳后恢复。
+  MagicCircleStyle.cs  每层增加图案中心与画布占比。
+  MagicCircleBehaviour.cs  围绕图案真实中心旋转，修正外圈可见直径。
+  Editor/HexGridPainterWindow.cs  接入预设入口。
+  Editor/HexGridPainterWindow.Presets.cs  保存、覆盖、加载、校验与 Undo。
+  Editor/HexLayoutVerifier.cs  隔离模拟、端口检查、三次脉冲后的逐塔统计。
+  Editor/HexDesignerSandboxVerification.cs  Play Mode 检查十个运行时槽位。
+
+Assets/A_Systems/HexTurretSystem/Layouts/
+  TurretLayout_TripleCannon.asset  5 塔，三发射口朝右上。
+  TurretLayout_CascadeNetwork.asset  17 塔，末端用 Wide Splitter，右下方放大器向上移 1 格。
+Assets/A_Systems/HexTurretSystem/AllSOs/HexTurretSOs/
+  HexTurretDB_main.asset  注册新分流器。
+  HexTurretPP_WideSplitter.asset  输入 5，输出 0 / 2 / 4，等分，耐久 3。
+  HexTurretPP_Amplifier.asset、HexTurretPP_Splitter.asset、HexTurretPP_Attractor.asset
+  HexTurretPP_LineCannon.asset、HexTurretPP_FanCannon.asset、HexTurretPP_RingCannon.asset
+  HexTurretPP_OmniSplitter.asset、HexTurretPP_RotaryRouter.asset  八个原炮台采用新主题色。
+Assets/A_Systems/HexBuildableSystem/AllSOs/HexBuildableSOs/
+  HexBuildableDB_main.asset  注册新建造项。
+  HexBuildablePP_WideSplitter.asset  复用分流器经济和建造设置，使用青绿色和独立炮台键。
+  HexBuildablePP_Amplifier.asset、HexBuildablePP_Splitter.asset、HexBuildablePP_Attractor.asset
+  HexBuildablePP_LineCannon.asset、HexBuildablePP_FanCannon.asset、HexBuildablePP_RingCannon.asset
+  HexBuildablePP_OmniSplitter.asset、HexBuildablePP_RotaryRouter.asset  建造栏与地图笔刷颜色同步。
+Assets/A_Systems/HexEnemySystem/AllSOs/HexEnemyWaveSOs/
+  HexEnemyWaveDB_main.asset  注册五个独立波次。
+  HexEnemyWavePP_Scout.asset  A 门 6 个 Goblin，4 秒。
+  HexEnemyWavePP_Swarm.asset  B 门 20 个 Goblin 和 10 个 Slime，8 秒。
+  HexEnemyWavePP_Heavy.asset  C 门 12 个 Spellbook，10 秒。
+  HexEnemyWavePP_Mixed.asset  A 门 12 个 Goblin、10 个 Slime 和 6 个 Spellbook，10 秒。
+  HexEnemyWavePP_Overload.asset  B 门 30 个 Goblin、20 个 Slime 和 10 个 Spellbook，15 秒。
+Assets/_Visuals/PlaceHolders/
+  MagicCircles/MagicCircleStyle_StackedRound.asset  三种攻击共享 Ruins 的三层地面图案。
+  Chant/MagicCircleStyle_PlayerChant.asset  脚底三层图案、旋转速度和构建进度。
+Assets/_Visuals/Ruins 下的三个 png 及其 meta 为用户提供的现有依赖，需随项目保留。
+
+Unity 检查
+原炮台模拟 674 项和定向传播 150 项通过。两预设经 Painter 加载及内存回写比对一致。
+新场景中两种布局用 Common Attack 实测，全部节点参与连锁。开启半充能后，第一套一次齐射。
+自动维修关闭时分流器用尽三次后停止，打开后恢复 3/3。五波连续追加共 136 个，双方可分别重置。
+S_ThreeGates 的 A 门首波 5 个不同可达出生格，5 个到达后自动转到 B 门。
+旧 Empty 场景出生格存档标记为可建造，运行时禁止建造，原检查对静态标记的断言未通过。
+仅 Play Mode 临时调整该标记后其余检查通过，未保存旧场景。未打包测试。

@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9116ab7c8a71bf84ea17411ddf2e47b3, type: 3}
+  m_Name: HexEnemyWavePP_Swarm
+  m_EditorClassIdentifier: Assembly-CSharp::NangClicker.HexWave.HexEnemyWaveProperty
+  enumKey: 7
+  stringKey: 
+  displayName: Swarm
+  portal: 1
+  batches:
+  - enemy: 1
+    count: 20
+    offsetSeconds: 0
+    spawnSeconds: 8
+  - enemy: 2
+    count: 10
+    offsetSeconds: 0
+    spawnSeconds: 8

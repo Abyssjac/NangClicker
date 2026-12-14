@@ -10,8 +10,9 @@ namespace NangClicker.HexWave
     {
         [SerializeField] private Camera inputCamera;
         [SerializeField] private Key_HexBuildablePP[] slots =
-            { Key_HexBuildablePP.LineCannon, Key_HexBuildablePP.Amplifier, Key_HexBuildablePP.Reservoir,
-                Key_HexBuildablePP.FanCannon, Key_HexBuildablePP.RingCannon, Key_HexBuildablePP.Attractor, Key_HexBuildablePP.AbsorbWall };
+            { Key_HexBuildablePP.Amplifier, Key_HexBuildablePP.Splitter, Key_HexBuildablePP.Attractor,
+                Key_HexBuildablePP.LineCannon, Key_HexBuildablePP.FanCannon, Key_HexBuildablePP.RingCannon,
+                Key_HexBuildablePP.AbsorbWall, Key_HexBuildablePP.OmniSplitter, Key_HexBuildablePP.RotaryRouter, Key_HexBuildablePP.WideSplitter };
 
         private sealed class Structure
         {
@@ -36,6 +37,7 @@ namespace NangClicker.HexWave
         private HexTurretState pendingRepair;
         public HexEconomyManager Economy => economy;
         public bool IsRepairing => pendingRepair != null;
+        public float RepairProgress(HexTurretState state)=>pendingRepair==state?ChargeProgress:0;
         private HexCoordinate pendingCell;
         private int pendingDirection;
         private float elapsed;
@@ -63,6 +65,12 @@ namespace NangClicker.HexWave
 
         private void Awake()
         {
+            // Upgrade the original nine-slot bar, preserving custom orders and smaller loadouts.
+            if(slots.Length==9 && System.Array.IndexOf(slots,Key_HexBuildablePP.WideSplitter)<0)
+            {
+                System.Array.Resize(ref slots,10);
+                slots[9]=Key_HexBuildablePP.WideSplitter;
+            }
             map = GetComponent<HexWaveManager>();
             economy = GetComponent<HexEconomyManager>();
             ranges=GetComponent<HexTurretRangeRenderer>();
@@ -117,6 +125,7 @@ namespace NangClicker.HexWave
 
             if (!BuildMode) return;
             if (HexSandboxController.IsPointerOverUI(Input.mousePosition)) { HidePreview(); return; }
+            if(slots.Length>=10 && (Input.GetKeyDown(KeyCode.Alpha0)||Input.GetKeyDown(KeyCode.Keypad0)))SelectSlot(9);
             for (int i = 0; i < slots.Length && i < 9; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i)) ||
                     Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad1 + i))) SelectSlot(i);

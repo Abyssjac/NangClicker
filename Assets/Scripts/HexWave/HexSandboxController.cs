@@ -44,7 +44,7 @@ namespace NangClicker.HexWave
             inputRect=window;
             if(guidePanel!=null)guidePanel.SetActive(false);
         }
-        public static bool IsPointerOverUI(Vector2 point)=>active!=null&&active.isActiveAndEnabled&&active.visible&&
+        public static bool IsPointerOverUI(Vector2 point)=>HexShowcaseController.IsPointerOverUI(point)||active!=null&&active.isActiveAndEnabled&&active.visible&&
             active.inputRect.Contains(new Vector2(point.x,Screen.height-point.y));
         public static bool IsTargetOccupied(HexCoordinate cell)=>active!=null&&active.enemies!=null&&active.enemies.IsSandboxCellOccupied(cell);
         public void SetVisible(bool value){visible=value;if(!value&&selection!=null)selection.enabled=false;}

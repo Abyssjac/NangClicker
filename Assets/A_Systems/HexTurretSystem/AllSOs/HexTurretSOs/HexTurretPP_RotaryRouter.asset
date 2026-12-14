@@ -16,7 +16,7 @@ MonoBehaviour:
   stringKey: 
   displayName: Rotary Router
   kind: 6
-  color: {r: 0.76, g: 0.45, b: 1, a: 1}
+  color: {r: 0.6745098, g: 0.4745098, b: 0.93333334, a: 1}
   inputs: 0000000002000000030000000400000005000000
   outputs: 01000000
   outputWeights:

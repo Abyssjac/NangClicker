@@ -8,6 +8,8 @@ namespace NangClicker.HexWave
         [SerializeField] private HexCoordinate cell;
         [SerializeField] private SpriteRenderer marker;
         [SerializeField] private Color glow = new Color(0.6f, 1f, 0.9f);
+        [SerializeField, Min(0)] private int spawnRadius=2;
+        public int SpawnRadius => spawnRadius;
         public HexPortalId Id => id;
         public HexCoordinate Cell => cell;
 

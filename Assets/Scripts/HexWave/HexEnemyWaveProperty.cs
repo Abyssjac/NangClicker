@@ -5,7 +5,7 @@ using UnityEngine;
 namespace NangClicker.HexWave
 {
     public enum HexPortalId { A, B, C }
-    public enum Key_HexEnemyWavePP { None, Vanguard, Crossing, Quake, Confluence, LastStand }
+    public enum Key_HexEnemyWavePP { None, Vanguard, Crossing, Quake, Confluence, LastStand, Scout, Swarm, Heavy, Mixed, Overload }
 
     [Serializable]
     public struct HexEnemySpawnBatch

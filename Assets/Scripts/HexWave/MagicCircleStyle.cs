@@ -8,6 +8,9 @@ namespace NangClicker.HexWave
     public sealed class MagicCircleLayer
     {
         public Sprite sprite;
+        [Tooltip("Center of the visible rune in normalized texture coordinates (bottom left origin).")]
+        public Vector2 artworkCenter=new Vector2(0.5f,0.5f);
+        [Range(0.01f,1)] public float artworkWidth=1;
         [Tooltip("X/Z and height in tile units, relative to the circle's center.")]
         public Vector3 localPosition;
         [Min(0)] public float scale = 1;

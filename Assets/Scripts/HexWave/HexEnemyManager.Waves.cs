@@ -30,7 +30,8 @@ namespace NangClicker.HexWave
             public int attractionId;
             public bool canMove=true,invincible;
             public HexCoordinate home;
-            public int routeVersion=-1;
+            public int routeVersion=-1, detours;
+            public HexCoordinate? previousCell;
             public double firstDamageTime=-1;
             public readonly Dictionary<HexCoordinate,int> routes=new Dictionary<HexCoordinate,int>();
         }
@@ -39,6 +40,7 @@ namespace NangClicker.HexWave
         {
             public double time;
             public HexEnemyProperty enemy;
+            public HexEnemyPortal source;
         }
 
         private readonly List<MovingEnemy> movingEnemies = new List<MovingEnemy>();
@@ -54,7 +56,7 @@ namespace NangClicker.HexWave
         private bool waveActive, wavesReady, wavesCleared;
         private string waveMessage;
 
-        public int ActiveWaveNumber => wavesReady && !wavesCleared ? waveIndex + 1 : 0;
+        public int ActiveWaveNumber => !showcase && wavesReady && !wavesCleared ? waveIndex + 1 : 0;
         public HexPortalId? ActivePortalId => activePortal != null ? activePortal.Id : (HexPortalId?)null;
         public bool WavesCleared => wavesCleared;
 
@@ -113,6 +115,9 @@ namespace NangClicker.HexWave
             wavesReady = true;
             wavesCleared = false;
             waveIndex = 0;
+            pendingSpawns.Clear();
+            spawnIndex=0;
+            if(showcase){RefreshPortals();return;}
             PrepareWave(firstWaveDelay);
         }
 
@@ -133,13 +138,18 @@ namespace NangClicker.HexWave
             activePortal = portalLookup[wave.portal];
             foreach (var portal in portals) portal.SetHighlighted(portal == activePortal);
 
+            Schedule(wave,activePortal,waveStart);
+        }
+
+        private void Schedule(HexEnemyWaveProperty wave,HexEnemyPortal source,double start)
+        {
             foreach (var batch in wave.batches)
             {
                 var enemy = enemyDatabase.GetByEnum(batch.enemy);
                 for (int i = 0; i < batch.count; i++)
                 {
                     float fraction = batch.count == 1 ? 0 : (float)i / (batch.count - 1);
-                    pendingSpawns.Add(new Spawn { time = waveStart + batch.offsetSeconds + fraction * batch.spawnSeconds, enemy = enemy });
+                    pendingSpawns.Add(new Spawn { source=source, time = start + batch.offsetSeconds + fraction * batch.spawnSeconds, enemy = enemy });
                 }
             }
             pendingSpawns.Sort((a, b) => a.time.CompareTo(b.time));
@@ -147,8 +157,9 @@ namespace NangClicker.HexWave
 
         private void TickPortalWaves(float dt)
         {
-            if (!wavesReady || wavesCleared || targetPointsRemaining <= 0) return;
+            if (!wavesReady || wavesCleared || (!showcase && targetPointsRemaining <= 0)) return;
             simulationClock += dt;
+            if(preferOpenCells)CountOccupants();
 
             if (simulationClock + 1e-6 >= nextHurtTime)
             {
@@ -161,6 +172,7 @@ namespace NangClicker.HexWave
                 var enemy = movingEnemies[i];
                 enemy.previousPosition = enemy.position;
                 if (!AdvanceEnemy(enemy, dt)) continue;
+                if(showcase){Escaped++;RemoveEnemy(i);continue;}
                 if (enemy.data.infiniteHealth)
                 {
                     enemy.from = enemy.to = enemy.cell = activePortal.Cell;
@@ -173,10 +185,22 @@ namespace NangClicker.HexWave
                 if (targetPointsRemaining <= 0) return;
             }
 
-            waveActive |= simulationClock >= waveStart;
-            while (spawnIndex < pendingSpawns.Count && pendingSpawns[spawnIndex].time <= simulationClock &&
-                distanceField.ContainsKey(activePortal.Cell))
-                SpawnEnemy(pendingSpawns[spawnIndex++].enemy);
+            if(!showcase)waveActive |= simulationClock >= waveStart;
+            bool spawned=false;
+            while(spawnIndex<pendingSpawns.Count && pendingSpawns[spawnIndex].time<=simulationClock)
+            {
+                var request=pendingSpawns[spawnIndex];
+                if(!TrySpawnCell(request.source,out var cell))break;
+                CreateMovingEnemy(request.enemy,cell,true,request.enemy.infiniteHealth);
+                spawnIndex++;
+                spawned=true;
+            }
+            if(showcase)
+            {
+                if(spawned)RefreshPortals();
+                if(spawnIndex==pendingSpawns.Count && spawnIndex>0){pendingSpawns.Clear();spawnIndex=0;}
+                return;
+            }
 
             if (waveActive && spawnIndex == pendingSpawns.Count && !movingEnemies.Exists(enemy => !enemy.data.infiniteHealth))
             {
@@ -201,11 +225,6 @@ namespace NangClicker.HexWave
             if (waveLabel == null || waveMessage == message) return;
             waveMessage = message;
             waveLabel.text = message;
-        }
-
-        private void SpawnEnemy(HexEnemyProperty data)
-        {
-            CreateMovingEnemy(data,activePortal.Cell,true,data.infiniteHealth);
         }
 
         private MovingEnemy CreateMovingEnemy(HexEnemyProperty data,HexCoordinate cell,bool canMove,bool invincible)
@@ -264,7 +283,12 @@ namespace NangClicker.HexWave
                 if (enemy.from == enemy.to)
                 {
                     if (!manualSandbox && attraction == null && enemy.cell == HexCoordinate.Origin) return true;
-                    if (!PickRouteCell(routes, enemy.from, out enemy.to)) break;
+                    if (!manualSandbox && attraction==null)
+                    {
+                        if(!PickAdvance(enemy,out enemy.to))break;
+                        if(preferOpenCells)ReserveCell(enemy.to);
+                    }
+                    else if (!PickRouteCell(routes, enemy.from, out enemy.to)) break;
                 }
 
                 if (!waveManager.TryGetCellIndex(enemy.to, out int index) || waveManager.IsNavigationBlocked(index))
@@ -283,6 +307,7 @@ namespace NangClicker.HexWave
                 enemy.fraction += step / length;
                 movement -= step;
                 if (enemy.fraction < 0.999999f) break;
+                enemy.previousCell=enemy.from;
                 enemy.from = enemy.to;
                 enemy.fraction = 0;
                 enemy.cell = enemy.from;
@@ -338,7 +363,7 @@ namespace NangClicker.HexWave
                 position.y = Mathf.Lerp(a.y, b.y, enemy.fraction) + 0.025f;
                 enemy.view.position = position;
                 if(enemy.bounce!=null && waveManager.TryGetCellIndex(enemy.cell,out int index))
-                    enemy.bounce.ObserveWave(waveManager.GetDamageHeight(index),waveManager.World.Velocity(enemy.cell));
+                    enemy.bounce.ObserveWave(waveManager.GetDamageHeight(index),waveManager.World.Velocity(enemy.cell),knockupHeightMultiplier);
             }
         }
 
@@ -372,6 +397,7 @@ namespace NangClicker.HexWave
                 if(manualSandbox)RefreshSandboxLabel(enemy);
                 if (enemy.hp == 0)
                 {
+                    if(showcase)Killed++;
                     GetComponent<HexEconomyManager>()?.RewardKill(enemy.data, enemy.position);
                     GetComponent<HexGameplayAudioController>()?.EnemyDefeated();
                     RemoveEnemy(i);

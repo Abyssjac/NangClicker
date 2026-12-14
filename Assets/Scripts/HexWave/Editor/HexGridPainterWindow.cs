@@ -123,6 +123,7 @@ namespace NangClicker.HexWave.Editor
                 EditorGUILayout.LabelField("Placement angle",(turretDirection*60)+" degrees clockwise");
                 if(GUILayout.Button("Rotate Placement 60 degrees"))turretDirection=(turretDirection+1)%6;
                                 EditorGUILayout.HelpBox("LMB places/replaces; RMB removes only the turret. Hover a turret + E rotates that turret; E over empty ground rotates the placement preview. Brush Radius never changes attack range.",MessageType.Info);
+                DrawPresets();
                 EditorGUILayout.LabelField("Initial turrets",Layout!=null?Layout.Entries.Count.ToString():"0");
                 if(Application.isPlaying&&Layout!=null&&GUILayout.Button("Restore Initial Layout"))Layout.RestoreInitialLayout();
 

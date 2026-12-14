@@ -16,7 +16,7 @@ MonoBehaviour:
   stringKey: 
   displayName: Splitter
   kind: 2
-  color: {r: 0.32299998, g: 0.95, b: 0.5926102, a: 1}
+  color: {r: 0.33333334, g: 0.7882353, b: 0.39607844, a: 1}
   inputs: 04000000
   outputs: 000000000100000002000000
   outputWeights:
@@ -37,5 +37,11 @@ MonoBehaviour:
   receptionEfficiency: 1
   outputEnergy: 100
   attackInterval: 0.5
+  cannonEffect: 0
+  attractionRadius: 4
+  attractionSeconds: 8
+  pullSpeed: 0.45
+  sinkDepth: 0.65
+  sinkTransitionSeconds: 0.6
   mergeWindow: 4
   collectCount: 3

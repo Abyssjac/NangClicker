@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace NangClicker.HexWave
 {
-    public enum Key_HexBuildablePP { None, AbsorbWall, RelayWall, SpellTower, Amplifier, Redirector, Splitter, Merger, Reservoir, LineCannon, FanCannon, RingCannon, Attractor, OmniSplitter, RotaryRouter }
+    public enum Key_HexBuildablePP { None, AbsorbWall, RelayWall, SpellTower, Amplifier, Redirector, Splitter, Merger, Reservoir, LineCannon, FanCannon, RingCannon, Attractor, OmniSplitter, RotaryRouter, WideSplitter }
     public enum HexBuildableKind { AbsorbWall, RelayWall, SpellTower, Turret }
 
     [CreateAssetMenu(fileName = "HexBuildablePP_", menuName = "AllProperties/HexBuildableProperty")]

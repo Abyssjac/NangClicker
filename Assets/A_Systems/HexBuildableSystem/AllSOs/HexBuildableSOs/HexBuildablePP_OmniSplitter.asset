@@ -22,7 +22,7 @@ MonoBehaviour:
   displayName: Five-way Splitter
   icon: {fileID: 21300000, guid: e93fcd6b6109bd8419a9b8e1293cb4d8, type: 3}
   kind: 3
-  color: {r: 0.25, g: 0.85, b: 0.65, a: 1}
+  color: {r: 0.27450982, g: 0.78431374, b: 0.8666667, a: 1}
   chargeDuration: 2
   height: 0.24
   holdSeconds: 0

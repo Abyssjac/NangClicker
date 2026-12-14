@@ -18,4 +18,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d6641331ecf0f6f4e89aafb9b7a2905b, type: 2}
   - {fileID: 11400000, guid: ef2ca9ef4240a854f9ea080618fccdfb, type: 2}
   - {fileID: 11400000, guid: 96d3b7495ae80d64aa5b6fe356d6732e, type: 2}
+  - {fileID: 11400000, guid: 78b6c4027919c404c95c30c2f4dd5e38, type: 2}
+  - {fileID: 11400000, guid: a48a78353a390a045a8c5e4c7a7b3d00, type: 2}
+  - {fileID: 11400000, guid: a9a0737eb0fb9de4884d445552430b04, type: 2}
+  - {fileID: 11400000, guid: bc25143d23f7ea54db0daa73ba30e7fb, type: 2}
+  - {fileID: 11400000, guid: 3242c887dc88d334aae372a776b77613, type: 2}
   scanFolder: A_Systems/HexEnemySystem/AllSOs/HexEnemyWaveSOs

@@ -16,7 +16,7 @@ MonoBehaviour:
   stringKey: 
   displayName: Amplifier
   kind: 0
-  color: {r: 0.95, g: 0.83087003, b: 0.32299998, a: 1}
+  color: {r: 1, g: 0.5764706, b: 0.21176471, a: 1}
   inputs: 04000000
   outputs: 01000000
   outputWeights:

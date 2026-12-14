@@ -38,7 +38,7 @@ namespace NangClicker.HexWave.Editor
             check(map.TryGetCell(motor.SpawnCell,out var spawn)&&!spawn.IsWall&&!spawn.IsBuildableFloor,"Player spawn reserved");
             check(Physics.Raycast(spawn.SurfacePoint+Vector3.up*2,Vector3.down,out var hit,4)&&hit.collider!=null,"Terrain collider available");
             var camera=Object.FindFirstObjectByType<HexOrbitCamera>();check(camera!=null&&!camera.EnableZoom&&camera.GetComponent<Camera>().isActiveAndEnabled,"Registered camera active with zoom locked");
-            var build=map.GetComponent<HexBuildManager>();check(build.SlotCount==9,"Nine build slots");
+            var build=map.GetComponent<HexBuildManager>();check(build.SlotCount==10,"Ten runtime build slots");
             for(int i=0;i<build.SlotCount;i++)check(build.GetBuildable(i)!=null,"Build slot resolves "+i);
             var spells=map.GetComponent<SpellManager>();check(spells.Slots.Length==3,"Three skills");
             check(spells.BeginAt(C(0,0)),"Casting works at center");spells.CancelCurrent();

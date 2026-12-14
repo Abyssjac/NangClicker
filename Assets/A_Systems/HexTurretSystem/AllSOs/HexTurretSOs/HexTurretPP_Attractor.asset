@@ -16,7 +16,7 @@ MonoBehaviour:
   stringKey: 
   displayName: Gravity Well
   kind: 5
-  color: {r: 0.68, g: 0.35, b: 1, a: 1}
+  color: {r: 0.25882354, g: 0.5411765, b: 1, a: 1}
   inputs: 030000000400000005000000
   outputs: 01000000
   outputWeights:

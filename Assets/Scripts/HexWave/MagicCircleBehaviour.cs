@@ -55,7 +55,7 @@ namespace NangClicker.HexWave
                 layerObject.transform.SetParent(transform, false);
                 layerObject.transform.localPosition = new Vector3(layer.localPosition.x, layer.localPosition.z, -layer.localPosition.y);
                 float spriteWidth = layer.sprite.rect.width / layer.sprite.pixelsPerUnit;
-                layerObject.transform.localScale = Vector3.one * (layer.scale / spriteWidth);
+                layerObject.transform.localScale = Vector3.one * (layer.scale / spriteWidth / Mathf.Max(0.01f,layer.artworkWidth));
                 var renderer = layerObject.AddComponent<SpriteRenderer>();
                 renderer.sprite = layer.sprite;
                 renderer.sharedMaterial = style.material;
@@ -219,7 +219,7 @@ namespace NangClicker.HexWave
                     -pose.y + config.riseFrom * (1 - formation));
                 float width = layer.Renderer.sprite.rect.width / layer.Renderer.sprite.pixelsPerUnit;
                 layer.Renderer.transform.localScale = Vector3.one *
-                    (config.scale / width * Mathf.Lerp(config.buildScale, 1, formation));
+                    (config.scale / width / Mathf.Max(0.01f,config.artworkWidth) * Mathf.Lerp(config.buildScale, 1, formation));
                 layer.Opacity = Mathf.Clamp01(config.opacityOverCharge.Evaluate(layerProgress));
                 layer.Emission = Mathf.Max(0, config.emissionOverCharge.Evaluate(layerProgress));
                 layer.Color = config.tint * config.colorOverCharge.Evaluate(layerProgress);
@@ -236,7 +236,14 @@ namespace NangClicker.HexWave
                 layer.Renderer.enabled = alpha > 0.001f;
                 if (!layer.Renderer.enabled) continue;
                 layer.Angle = Mathf.Repeat(layer.Angle - layer.Settings.degreesPerSecond * deltaTime, 360);
-                layer.Renderer.transform.localRotation = Quaternion.Euler(0, 0, layer.Angle);
+                var t=layer.Renderer.transform;
+                t.localRotation=Quaternion.Euler(0,0,layer.Angle);
+                var sprite=layer.Renderer.sprite;
+                var center=Vector2.Scale(sprite.rect.size,layer.Settings.artworkCenter);
+                var offset=(sprite.pivot-center)/sprite.pixelsPerUnit;
+                var p=t.localPosition;
+                var origin=layer.Settings.localPosition;
+                t.localPosition=new Vector3(origin.x,origin.z,p.z)+t.localRotation*((Vector3)offset*t.localScale.x);
                 properties.SetColor(LayerTint, layer.Color);
                 properties.SetFloat(LayerOpacity, alpha);
                 properties.SetFloat(LayerEmission, layer.Emission * emission);

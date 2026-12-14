@@ -11,7 +11,8 @@ namespace NangClicker.HexWave
         private HexEnemyProperty data;
         private float worldY, speed, squash, lastLaunch=-100;
         private bool airborne, armed=true;
-        private int rebounds;
+        private float quietTime;
+
         private Transform shadow;
         private Material shadowMaterial;
         public bool Airborne => airborne;
@@ -27,18 +28,20 @@ namespace NangClicker.HexWave
             shadowMaterial=new Material(shader);shadowMaterial.SetColor("_BaseColor",new Color(0.13f,0.15f,0.12f));
             disc.GetComponent<Renderer>().sharedMaterial=shadowMaterial;
         }
-        public void ObserveWave(float height,float velocity)
+        public void ObserveWave(float height,float velocity,float multiplier=1)
         {
             if(data==null||!data.bounceEnabled||Time.timeScale<=0)return;
             float amplitude=Mathf.Abs(height);
-            if(amplitude<data.bounceThreshold*0.3f)armed=true;
+            if(airborne || multiplier<=0)return;
+            // A zero crossing of the same oscillation should not arm another launch.
+            quietTime=amplitude<data.bounceThreshold*0.3f?quietTime+Time.deltaTime:0;
+            if(quietTime>=0.1f)armed=true;
             if(!armed||amplitude<data.bounceThreshold||Time.time-lastLaunch<data.bounceInterval)return;
             armed=false;lastLaunch=Time.time;
             float rise=Mathf.Clamp(amplitude*data.bounceHeightGain+Mathf.Abs(velocity)*0.04f,0.18f,data.bounceMaxHeight);
-            worldY=airborne?Mathf.Max(worldY,transform.position.y):transform.position.y;
-            float ceiling=transform.position.y+data.bounceMaxHeight;
-            speed=Mathf.Sqrt(2*data.bounceGravity*Mathf.Max(0,Mathf.Min(rise,ceiling-worldY)));
-            airborne=true;rebounds=0;
+            worldY=transform.position.y;
+            speed=Mathf.Sqrt(2*data.bounceGravity*rise*multiplier);
+            airborne=true;
         }
         private void LateUpdate()
         {
@@ -53,8 +56,7 @@ namespace NangClicker.HexWave
                 if(worldY<=ground)
                 {
                     worldY=ground;squash=1;
-                    if(rebounds<2&&Mathf.Abs(speed)>1.2f){speed=Mathf.Abs(speed)*0.3f;rebounds++;}
-                    else{speed=0;airborne=false;}
+                    speed=0;airborne=false;armed=false;
                 }
             }
             float lift=airborne?Mathf.Max(0,worldY-ground):0;

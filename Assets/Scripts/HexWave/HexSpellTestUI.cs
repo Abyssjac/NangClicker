@@ -86,7 +86,7 @@ namespace NangClicker.HexWave
                 icons[i].preserveAspect = true;
                 icons[i].raycastTarget = false;
 
-                MakeText("Hotkey", slot, new Vector2(19, 20), new Vector2(3, 56), 13).text = (i + 1).ToString();
+                MakeText("Hotkey", slot, new Vector2(19, 20), new Vector2(3, 56), 13).text = ((i + 1)%10).ToString();
                 cooldownLabels[i] = MakeText("Cooldown", slot, new Vector2(73, 42), new Vector2(3, 27), 25);
                 priceLabels[i] = MakeText("Build price", slot, new Vector2(70, 18), new Vector2(4, 6), 13);
             }
