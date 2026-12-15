@@ -218,7 +218,11 @@ namespace NangClicker.HexWave
             }
             if(showcase)
             {
-                if(spawned)RefreshPortals();
+                if (spawned)
+                {
+                    if (overload) OverloadPeak = Mathf.Max(OverloadPeak, movingEnemies.Count);
+                    RefreshPortals();
+                }
                 if(spawnIndex==pendingSpawns.Count && spawnIndex>0){pendingSpawns.Clear();spawnIndex=0;}
                 return;
             }

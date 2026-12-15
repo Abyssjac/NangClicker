@@ -218,8 +218,42 @@ namespace NangClicker.HexWave
         private void RefreshSnapshot()
         {
             if (world == null) return;
-            for (int i = 0; i < cells.Length; i++)
-            { heights[i] = world.Height(cells[i].Coordinate); velocities[i] = world.Velocity(cells[i].Coordinate); }
+            if (!world.Turrets.DirectedPowerOnly)
+            {
+                for (int i = 0; i < cells.Length; i++)
+                { heights[i] = world.Height(cells[i].Coordinate); velocities[i] = world.Velocity(cells[i].Coordinate); }
+                return;
+            }
+
+            // A full Vale formation has many small fields. Visit each footprint once
+            // instead of probing every active wave twice for every tile on the map.
+            Array.Clear(heights, 0, heights.Length);
+            Array.Clear(velocities, 0, velocities.Length);
+            var pulses = world.Directed.Pulses;
+            for (int p = 0; p < pulses.Count; p++)
+            {
+                var path = pulses[p].Path;
+                for (int j = 0; j < path.Count; j++)
+                {
+                    var cell = path[j];
+                    if (!coordinateToIndex.TryGetValue(cell, out int i)) continue;
+                    // Directed samples already include all overlapping paths. Assign, don't add.
+                    heights[i] = world.Directed.Height(cell);
+                    velocities[i] = world.Directed.Velocity(cell);
+                }
+            }
+            // Preserve the summation order of World.Height / Velocity, including recoveries.
+            var waves = world.Casts;
+            for (int w = 0; w < waves.Count; w++)
+            {
+                var wave = waves[w];
+                for (int j = 0; j < wave.CellCount; j++)
+                {
+                    if (!coordinateToIndex.TryGetValue(wave.GetCoordinate(j), out int i)) continue;
+                    heights[i] += wave.GetHeight(j);
+                    velocities[i] += wave.GetVelocity(j);
+                }
+            }
         }
         private void OnValidate()
         {

@@ -28,7 +28,8 @@ namespace NangClicker.HexWave
 
         static readonly K[] Keys={K.LineCannon,K.FanCannon,K.RingCannon,K.Amplifier,K.Splitter,K.Redirector};
         static readonly int[] Cost={30,35,40,20,10,10};
-        static readonly string[] Modes={"Campaign","Trident","Twin Halo","Starfall"};
+        public int Price(int slot)=>vale && slot==3 ? 100 : Cost[slot];
+        static readonly string[] Modes={"Campaign","Trident","Twin Halo","Starfall","Overload"};
         static readonly string[] Titles={"Lance","Fan","Nova","Amp","Prism","Bend"};
         static readonly string[] Tips={
             "A narrow wave. Aim down a road.",
@@ -101,6 +102,7 @@ namespace NangClicker.HexWave
                 if(vale)
                 {
                     enemies.EnableVale();
+                    map.World.Turrets.DirectedPowerOnly=true;
                     enemies.ValeHealthScale=vale.Vitality;
                     enemies.ValeSpeedScale=vale.March;
                 }
@@ -128,6 +130,7 @@ namespace NangClicker.HexWave
             map.ClearWaves();
             map.RemoveAllStructures();
             pieces.Clear();
+            enemies.EnableOverload(vale && mode==4);
             enemies.SetupEclipse();
             if(mage)
             {
@@ -136,7 +139,7 @@ namespace NangClicker.HexWave
                 if(!vale)ResetView();
             }
             lastHp=enemies.TargetPointsRemaining;
-            budget=endless?1200:60;
+            budget=endless ? (vale ? (mode==4 ? 10000 : 3600) : 1200) : 60;
             wallet=new HexWallet(budget,Keys);
             selected=0;facing=0;
             if(endless){if(vale)ValePreset(mode);else Preset(mode);}
@@ -162,6 +165,7 @@ namespace NangClicker.HexWave
             map.ClearWaves();
             map.RemoveAllStructures();
             counters.Clear();
+            map.World.Turrets.FocusSplits=vale && rite==1 && Wave>=4;
             echoes.Clear();
             wallet=new HexWallet(budget,Keys);
             foreach(var pair in pieces)
@@ -173,7 +177,7 @@ namespace NangClicker.HexWave
         }
         bool Place(HexCoordinate c,int slot,int dir)
         {
-            using var hold=wallet.Reserve(Cost[slot]);
+            using var hold=wallet.Reserve(Price(slot));
             if(hold==null||!map.PlaceStructure(c,catalog[slot],(dir+5)%6))return false;
             return hold.Commit();
         }
@@ -182,7 +186,7 @@ namespace NangClicker.HexWave
         {
             if(Phase!=Stage.Plan||pieces.ContainsKey(c)||slot<0||slot>=Keys.Length)return false;
             if(mage && c==mage.Cell){Hint(vale?"Occupied by the mage.":"Move the mage off this tile first.");return false;}
-            if(Gold<Cost[slot]){Hint("Need more gold. Right-click to sell.");return false;}
+            if(Gold<Price(slot)){Hint("Need more gold. Right-click to sell.");return false;}
             if(test>0)Rebuild();
             if(!Place(c,slot,dir)){Hint("Keep the roads and gates clear.");return false;}
             undo.Push(new(pieces));
@@ -266,7 +270,7 @@ namespace NangClicker.HexWave
             Shots=Relays=0;
             Phase=Stage.Battle;
             if(mage)mage.NewWave();
-            if(vale){dragging=overview=false;focus=centre;}
+            if(vale){dragging=overview=returning=false;focus=centre;}
             tick=cooldown=0;
             enemies.StartEclipseWave(Wave);
             Time.timeScale=fast?2:1;
@@ -276,11 +280,16 @@ namespace NangClicker.HexWave
         {
             foreach(var t in map.World.Turrets.States.Values)
             {
-                // Small ambient charge keeps lone cannons useful. Only the amp
-                // generates a full transfer. Prisms and bends require real input.
-                if(t.Data.kind==HexTurretKind.Amplifier||t.Data.kind==HexTurretKind.Cannon)
-                    map.World.Turrets.ReceiveDirected(t.Cell,t.InputCell(0),
-                        t.Data.kind==HexTurretKind.Cannon?27:10,map.SimulationSettings);
+                // In the Vale, a directly wired Amp amplifies its upstream contact only.
+                // An open inlet makes it a source. A broken circuit cannot supply a cannon.
+                if(t.Data.kind==HexTurretKind.Amplifier)
+                {
+                    var inlet=t.InputCell(0);
+                    if(vale && map.World.Turrets.TryGet(inlet,out _))continue;
+                    map.World.Turrets.ReceiveDirected(t.Cell,inlet,10,map.SimulationSettings);
+                }
+                else if(!vale && t.Data.kind==HexTurretKind.Cannon)
+                    map.World.Turrets.ReceiveDirected(t.Cell,t.InputCell(0),27,map.SimulationSettings);
             }
         }
         void Trial()
@@ -334,7 +343,7 @@ namespace NangClicker.HexWave
             cooldown=Mathf.Max(0,cooldown-dt);
             tick-=dt;
             if(tick<=0){tick+=Period;Pulse();echoDelay=.72f;}
-            if(echoDelay>0&&(echoDelay-=dt)<=0)
+            if(!vale && echoDelay>0&&(echoDelay-=dt)<=0)
             {
                 foreach(var node in echoes)
                     map.World.Turrets.ReceiveDirected(node.Cell,node.InputCell(0),100,map.SimulationSettings);
@@ -350,7 +359,7 @@ namespace NangClicker.HexWave
                 {
                     Relays+=t.OutputCount-old;
                     // Once per beat, replay a real, recently triggered branch.
-                    if(rite==1 && (!mage||Wave>=4) && echoDelay>0 && t.Data.kind is HexTurretKind.Splitter or HexTurretKind.Redirector
+                    if(!vale && rite==1 && (!mage||Wave>=4) && echoDelay>0 && t.Data.kind is HexTurretKind.Splitter or HexTurretKind.Redirector
                         && !echoes.Contains(t))echoes.Add(t);
                 }
                 counters[t]=t.OutputCount;
@@ -369,13 +378,14 @@ namespace NangClicker.HexWave
                     return;
                 }
                 Wave++;
-                budget+=40;
+                int income=vale && Wave>=4 ? 75 : 40;
+                budget+=income;
                 sound.Cue(5);
                 Plan();
-                Hint("Wave clear    +40 gold");
+                Hint($"Wave clear    +{income} gold");
             }
         }
-        void ContinueRun(){endless=true;Wave++;budget+=40;Plan();}
+        void ContinueRun(){endless=true;Wave++;budget+=vale?75:40;Plan();}
         void Pause(bool value){paused=value;Time.timeScale=paused?0:Phase==Stage.Battle&&fast?2:1;}
     }
 }

@@ -6,6 +6,8 @@ namespace NangClicker.HexWave
     public sealed partial class GroveMage
     {
         readonly SpriteRenderer[] seals = new SpriteRenderer[3];
+        readonly List<HexCoordinate> pulseReceivers = new(6);
+        readonly LineRenderer[] portLights = new LineRenderer[6];
         readonly List<HexCoordinate> area = new(96);
         readonly HashSet<HexCoordinate> mask = new();
         readonly List<Vector3> points = new(3200);
@@ -22,6 +24,9 @@ namespace NangClicker.HexWave
         int fieldVersion, fieldSlot = -1;
 
         public IReadOnlyList<HexCoordinate> ValePreviewCells => area;
+        public HexCoordinate? ValeTarget => fieldSlot < 0 ? null : focus;
+        public IReadOnlyList<HexCoordinate> ValePulseReceivers => pulseReceivers;
+        public float ValeRuneDiameter { get; private set; }
 
 #if UNITY_EDITOR
         public void AssignValeArt()
@@ -67,6 +72,18 @@ namespace NangClicker.HexWave
             areaView.SetPropertyBlock(plain);
             areaView.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             areaView.enabled = false;
+            for (int i = 0; i < portLights.Length; i++)
+            {
+                var arrow = portLights[i] = Child("Vale • Pulse inlet").gameObject.AddComponent<LineRenderer>();
+                arrow.enabled = false;
+                arrow.positionCount = 3;
+                arrow.sharedMaterial = body.sharedMaterial;
+                arrow.SetPropertyBlock(plain);
+                arrow.numCornerVertices = arrow.numCapVertices = 3;
+                arrow.sortingOrder = 4;
+                arrow.widthMultiplier = map.Spacing * .092f;
+                arrow.startColor = arrow.endColor = new Color(1, .8f, .24f);
+            }
             fieldEdge = Child("Vale • gravity perimeter").gameObject.AddComponent<LineRenderer>();
             fieldEdge.loop = true;
             fieldEdge.positionCount = orbit.Length;
@@ -88,6 +105,9 @@ namespace NangClicker.HexWave
         {
             if (areaView) areaView.enabled = false;
             foreach (var sr in seals) if (sr) sr.enabled = false;
+            foreach (var arrow in portLights) if (arrow) arrow.enabled = false;
+            pulseReceivers.Clear();
+            ValeRuneDiameter = 0;
             area.Clear();
             fieldSlot = -1;
         }
@@ -103,6 +123,7 @@ namespace NangClicker.HexWave
                 if (Selected == 2)
                 {
                     // Gravity checks world distance, independent of tower line of sight.
+                    ValeRuneDiameter = 2 * WellRadius;
                     int r = Mathf.CeilToInt(WellRadius * 2 / Mathf.Sqrt(3));
                     for (int a = -r; a <= r; a++)
                         for (int b = -r; b <= r; b++)
@@ -115,9 +136,21 @@ namespace NangClicker.HexWave
                 }
                 else
                 {
-                    // Exact origin, shape and rotation used by TryEmitTurretWave.
+                    // The wave and its footprint use the same region and origin.
                     var shape = map.GetTurretWave(Selected == 0 ? Key_HexTurretWavePP.Pulse : Key_HexTurretWavePP.Ring);
-                    if (shape) area.AddRange(shape.ResolveCells(map.World, center, 0, 6));
+                    if (shape)
+                    {
+                        area.AddRange(shape.ResolveCells(map.World, center, 0, 6));
+                        // Include the outer edges of the highlighted tiles. A narrow
+                        // pocket clips the footprint, but should not shrink the seal to a dot.
+                        float extent = 0, authored = 0;
+                        var origin = center.ToLocalPosition(1);
+                        foreach (var c in area)
+                            extent = Mathf.Max(extent, (c.ToLocalPosition(1) - origin).sqrMagnitude);
+                        foreach (var offset in shape.region)
+                            authored = Mathf.Max(authored, offset.ToLocalPosition(1).sqrMagnitude);
+                        ValeRuneDiameter = 2 * (.54f + Mathf.Max(Mathf.Sqrt(extent), .94f * Mathf.Sqrt(authored)));
+                    }
                 }
                 BuildValeFootprint();
             }
@@ -216,31 +249,69 @@ namespace NangClicker.HexWave
                 }
             }
             areaMesh.SetVertices(points);
+            if (Selected == 0) RefreshPulsePorts();
+        }
+
+        // Only the locked centre supplies energy. A spreading wave may overlap
+        // other ports, but they are not direct receivers. Recheck cooling every tick.
+        void RefreshPulsePorts()
+        {
+            pulseReceivers.Clear();
+            var world = map.World;
+            map.TryGetSurfacePoint(focus, out var source);
+            for (int d = 0; d < 6; d++)
+            {
+                var cell = focus.GetNeighbor(d);
+                var arrow = portLights[d];
+                arrow.enabled = false;
+                if (!world.Turrets.TryGet(cell, out var tower) || tower.IsCooling(world.Time)) continue;
+                for (int i = 0; i < tower.Data.inputs.Length; i++)
+                {
+                    if (tower.InputCell(i) != focus) continue;
+                    pulseReceivers.Add(cell);
+                    map.TryGetSurfacePoint(cell, out var end);
+                    var forward = map.CellsRoot.TransformDirection(HexCoordinate.GetNeighborDirection(d).ToLocalPosition(map.Spacing));
+                    var wing = Vector3.Cross(map.CellsRoot.up, forward) * .167f;
+                    var root = source + forward * .38f;
+                    root.y = Mathf.Max(source.y, end.y) + .21f * map.Spacing;
+                    arrow.SetPosition(0, root + wing);
+                    arrow.SetPosition(1, root + forward * .22f);
+                    arrow.SetPosition(2, root - wing);
+                    arrow.enabled = true;
+                    break;
+                }
+            }
         }
 
         void DrawValeCircle(HexCoordinate center)
         {
             RefreshValeHeight();
-            if (!map.TryGetSurfacePoint(center, out var p)) return;
+            // A constant datum keeps the large seal level while waves ripple below it.
+            var p = map.CellsRoot.TransformPoint(center.ToLocalPosition(map.Spacing, HexColumnMeshBuilder.TopDatum));
             float u = Progress;
             float t = Mathf.SmoothStep(0, 1, u);
-            float diameter = (Selected == 2 ? WellRadius * 2 : Selected == 1 ? 3.8f : 2.6f) * map.Spacing;
-            float beat = u < 1 ? 0 : .5f + .5f * Mathf.Cos(9 * (elapsed - Seconds(Selected)));
+            float diameter = ValeRuneDiameter * map.Spacing;
+            bool ready = u >= 1;
             for (int i = 0; i < seals.Length; i++)
             {
                 var sr = seals[i];
                 var layer = stacked.layers[i];
                 var sprite = sr.sprite;
-                float phase = (i == 1 ? -1 : 1) * (98 + i * 49) * (1-t);
+                float speed = i == 0 ? 112 : i == 1 ? -164 : 232;
+                float phase = speed * Seconds(Selected) * (1-u) * (1-.44f*u);
                 var rot = map.CellsRoot.rotation * Quaternion.Euler(90, phase, 0);
+                // All three Ruins textures use the same padded canvas. The visible
+                // outer ring spans only 58.25% of its width, with an off-centre pivot.
                 var shift = (sprite.pivot - Vector2.Scale(sprite.rect.size, layer.artworkCenter)) / sprite.pixelsPerUnit;
                 float scale = diameter * sprite.pixelsPerUnit / (sprite.rect.width * layer.artworkWidth);
-                float lift = (.16f + i * (.018f + .22f * (1-t))) * map.Spacing;
+                float lift = (.47f + i * (.18f + .18f * (1-t))) * map.Spacing;
                 sr.transform.SetPositionAndRotation(p + map.CellsRoot.up * lift + rot * ((Vector3)shift * scale), rot);
                 sr.transform.localScale = Vector3.one * scale;
-                ink.SetColor("_LayerTint", Color.Lerp(Tint[Selected], Color.white, u < 1 ? 0 : .45f));
-                ink.SetFloat("_LayerOpacity", .52f + .48f * t);
-                ink.SetFloat("_LayerEmission", .85f + .55f * t + beat * .78f);
+                ink.SetColor("_LayerTint", Color.Lerp(Tint[Selected], Color.white, ready ? .38f : .04f));
+                // Keep the perimeter bright and leave the aim tile and input chevrons readable.
+                float opacity = i == 0 ? .91f : i == 1 ? .48f : Selected == 0 ? .23f : .38f;
+                ink.SetFloat("_LayerOpacity", (.44f + .22f * t + (ready ? .14f : 0)) * opacity);
+                ink.SetFloat("_LayerEmission", ready ? 1.68f : .91f + .33f * t);
                 sr.SetPropertyBlock(ink);
                 sr.enabled = true;
             }

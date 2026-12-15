@@ -42,12 +42,17 @@ namespace NangClicker.HexWave
     /// <summary>Port contacts are sampled from the same physical snapshot. Outputs are queued until all receivers finish.</summary>
     public sealed class HexTurretWorld
     {
+        // Rune Vale uses explicit source, port and transfer events. Other boards
+        // continue to harvest the motion of arbitrary physical wave fronts.
+        internal bool DirectedPowerOnly { get; set; }
+        internal bool FocusSplits { get; set; }
+        const int MaxValeHops=12;
         private struct Output
         {
             public HexCoordinate source, cell;
             public HexTurretWaveProperty shape;
             public int direction;
-            public int length;
+            public int length, hops;
             public double energy, due;
             public float sign;
             public HexWaveSettings settings;
@@ -56,7 +61,7 @@ namespace NangClicker.HexWave
         {
             public HexTurretState target;
             public HexSpellWave wave;
-            public int port;
+            public int port, hops;
             public double energy;
             public float sign;
             public HexWaveSettings settings;
@@ -105,6 +110,7 @@ namespace NangClicker.HexWave
             foreach(var state in states.Values)
             {
                 if(state.EffectActive && !world.Attraction.IsActiveAt(state.Cell)) state.EffectActive=false;
+                if(DirectedPowerOnly)continue;
                 foreach(var wave in waves) Sample(state,wave);
                 deadGates.Clear();
                 foreach(var gate in state.gates)if(gate.Key.Wave.IsFinished||!gate.Key.Wave.HasPhysicalFields)deadGates.Add(gate.Key);
@@ -123,7 +129,7 @@ namespace NangClicker.HexWave
                 Receive(input.target,input.port,input.energy/sharedContacts[(input.wave,cell)],input.sign,input.settings);
             }
             foreach(var input in directedInputs)
-                if(states.TryGetValue(input.target.Cell,out var current)&&current==input.target)Receive(input.target,input.port,input.energy,1,input.settings);
+                if(states.TryGetValue(input.target.Cell,out var current)&&current==input.target)Receive(input.target,input.port,input.energy,1,input.settings,input.hops);
             directedInputs.Clear();
             foreach(var state in states.Values)
             {
@@ -148,7 +154,7 @@ namespace NangClicker.HexWave
                 {
                     int port=-1;
                     for(int p=0;p<target.Data.inputs.Length;p++)if(target.InputCell(p)==output.source){port=p;break;}
-                    if(port>=0&&!target.IsCooling(world.Time))Receive(target,port,output.energy,output.sign,output.settings);
+                    if(port>=0&&!target.IsCooling(world.Time))Receive(target,port,output.energy,output.sign,output.settings,output.hops);
                     else target.ReflectedCount++;
                 }
                 else if(!world.IsBlocked(output.cell))
@@ -157,18 +163,18 @@ namespace NangClicker.HexWave
                     {
                         if(world.Directed.Emit(output.cell,output.direction,output.length,output.energy,output.shape,output.settings,()=>CompleteRoute(sourceState)))continue;
                     }
-                    else world.TryEmitTurretWave(output.cell,output.direction,output.energy,output.sign,output.shape,output.settings,output.length);
+                    else world.TryEmitTurretWave(output.cell,output.direction,output.energy,output.sign,output.shape,output.settings,output.length,hops:output.hops);
                 }
                 if(sourceState!=null)CompleteRoute(sourceState);
             }
         }
 
-        internal bool ReceiveDirected(HexCoordinate cell,HexCoordinate from,double energy,HexWaveSettings settings)
+        internal bool ReceiveDirected(HexCoordinate cell,HexCoordinate from,double energy,HexWaveSettings settings,int hops=0)
         {
             if(!states.TryGetValue(cell,out var target))return false;
             if(target.IsCooling(world.Time)){target.ReflectedCount++;return false;}
             for(int i=0;i<target.Data.inputs.Length;i++)if(target.InputCell(i)==from)
-            {directedInputs.Add(new Input{target=target,port=i,energy=energy,sign=1,settings=settings});return true;}
+            {directedInputs.Add(new Input{target=target,port=i,energy=energy,sign=1,settings=settings,hops=hops});return true;}
             target.ReflectedCount++;return false;
         }
 
@@ -224,7 +230,7 @@ namespace NangClicker.HexWave
             received.Add(new Input{target=state,wave=wave,port=selected,energy=strongest,sign=sign,settings=wave.Settings});
         }
 
-        private void Receive(HexTurretState state,int port,double energy,float sign,HexWaveSettings settings)
+        private void Receive(HexTurretState state,int port,double energy,float sign,HexWaveSettings settings,int hops=0)
         {
             if(state.IsCooling(world.Time)||state.UsesLeft<=0)return;
             if(state.Data.kind==HexTurretKind.RotaryRouter)
@@ -238,7 +244,9 @@ namespace NangClicker.HexWave
             state.lastSettings=settings;
             if(state.Data.kind==HexTurretKind.Cannon)
             {
-                double charged=state.StoredEnergy+energy*state.Data.receptionEfficiency;
+                double efficiency=state.Data.receptionEfficiency;
+                if(FocusSplits && energy<100)efficiency*=1.5;
+                double charged=state.StoredEnergy+energy*efficiency;
                 if(double.IsNaN(charged)||double.IsInfinity(charged)){world.FailSimulation("Cannon charge overflow at "+state.Cell);return;}
                 state.StoredEnergy=Math.Min(charged,state.Data.requiredEnergy);state.Collected++;
                 return;
@@ -261,10 +269,11 @@ namespace NangClicker.HexWave
                 { Fire(state,state.StoredEnergy,1,settings); }
                 return;
             }
-            Fire(state,energy,sign,settings);
+            // Feedback loops of Bends must eventually die even if perfectly closed.
+            if(!DirectedPowerOnly || hops<MaxValeHops)Fire(state,energy,sign,settings,hops);
         }
 
-        private void Fire(HexTurretState state,double energy,float sign,HexWaveSettings settings)
+        private void Fire(HexTurretState state,double energy,float sign,HexWaveSettings settings,int hops=0)
         {
             var shape=shapes(state.Data.wave);
             double total=shape!=null&&shape.IsDirected
@@ -275,7 +284,7 @@ namespace NangClicker.HexWave
             float sum=0;foreach(float weight in state.Data.outputWeights)sum+=weight;
             int before=pending.Count;
             for(int i=0;i<state.Data.outputs.Length;i++)
-                if(CanOutput(state,i)) pending.Add(new Output { source=state.Cell,cell=state.OutputCell(i),
+                if(CanOutput(state,i)) pending.Add(new Output { source=state.Cell,cell=state.OutputCell(i),hops=hops+1,
                     direction=DirectionOf(HexCoordinate.GetNeighborDirection(state.Data.outputs[i]).Rotate(state.Direction)),
                     shape=shapes(state.Data.wave),length=state.Data.propagationLength,energy=total*state.Data.outputWeights[i]/sum,
                     sign=state.Data.kind==HexTurretKind.Cannon?1:sign,settings=settings,
@@ -376,4 +385,3 @@ namespace NangClicker.HexWave
         internal void Reset(){states.Clear();pending.Clear();directedInputs.Clear();Version++;}
     }
 }
-

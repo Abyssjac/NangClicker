@@ -8,7 +8,7 @@ namespace NangClicker.HexWave
     [AddComponentMenu("Rune Vale/Graphic")]
     public sealed class ValeUIMark : MaskableGraphic
     {
-        public enum Shape { Panel, Seal, Diamond, Coin, Codex, Menu, Glyph, Diagram }
+        public enum Shape { Panel, Seal, Diamond, Coin, Codex, Menu, Glyph, Diagram, Infinity }
         public Shape shape;
         public Color edge = new Color32(181,145,87,255);
         [Range(0,12)] public float bevel = 7;
@@ -176,6 +176,17 @@ namespace NangClicker.HexWave
                     break;
                 case Shape.Glyph:DrawRune(origin,unit,color);break;
                 case Shape.Diagram:Diagram();break;
+                case Shape.Infinity:
+                    // The static TMP atlas lacks U+221E. Trace both loops as a single stroke.
+                    Vector2 previous=origin;
+                    for(int j=1;j<=48;j++)
+                    {
+                        float t=j*Mathf.PI/24;
+                        var next=origin+new Vector2(Mathf.Sin(t)*x*.88f,Mathf.Sin(2*t)*y*.72f);
+                        Line(previous,next,stroke,color);
+                        previous=next;
+                    }
+                    break;
             }
             mesh=null;
         }

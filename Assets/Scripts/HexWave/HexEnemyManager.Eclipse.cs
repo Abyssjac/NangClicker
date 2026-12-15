@@ -86,8 +86,9 @@ namespace NangClicker.HexWave
 
         // Repeat the last four tactical patterns. Scale health rather than object
         // count so an endless session still has bounded simultaneous enemies.
-        private static Assault Pattern(int number)
+        private Assault Pattern(int number)
         {
+            if (overload) return OverloadPattern(number);
             int wave = Mathf.Max(1, number);
             return Campaign[wave <= 8 ? wave - 1 : 4 + (wave - 9) % 4];
         }
@@ -178,6 +179,12 @@ namespace NangClicker.HexWave
             }
             else enemy.groveProgress += enemy.eclipseSpeed * dt / waveManager.Spacing;
             enemy.held = anchor >= 0 && enemy.groveProgress == anchor;
+            if (overload)
+            {
+                float depth = Mathf.Clamp01(enemy.groveProgress / end);
+                if (enemy.boss) OverloadBossDeepest = Mathf.Max(OverloadBossDeepest, depth);
+                else OverloadDeepest = Mathf.Max(OverloadDeepest, depth);
+            }
             if (enemy.groveProgress >= end) return true;
 
             int segment = Mathf.FloorToInt(enemy.groveProgress);
@@ -197,6 +204,7 @@ namespace NangClicker.HexWave
             gravityUntil = 0;
             GrovePulledTiles = 0;
             ResetValeCounters();
+            ResetOverloadMetrics();
             initialTargetPoints = 24;
             SimulationPaused = false;
             ResetEnemySimulation();
@@ -210,6 +218,7 @@ namespace NangClicker.HexWave
             gravityUntil = 0;
             GrovePulledTiles = 0;
             ResetValeCounters();
+            ResetOverloadMetrics();
             var pattern = Pattern(number);
             foreach (var pack in pattern.packs)
             {
@@ -219,7 +228,7 @@ namespace NangClicker.HexWave
                 {
                     pendingSpawns.Add(new Spawn
                     {
-                        time = simulationClock + (pack.start + i * pack.interval) * 1.23f,
+                        time = simulationClock + (pack.start + i * pack.interval) * (overload ? 1f : 1.23f),
                         enemy = data, source = gate, boss = pack.boss
                     });
                 }
@@ -272,6 +281,7 @@ namespace NangClicker.HexWave
 
         int EclipseHealth(int wave, HexEnemyProperty data, bool boss)
         {
+            if (overload) return OverloadHealth(wave, data.EnumKey, boss);
             int index = wave <= 8 ? Mathf.Max(0, wave - 1) : 4 + (wave - 9) % 4;
             float vitality = (grove ? GroveVitality[index] : Pattern(wave).vitality)
                 * (1 + .12f * Mathf.Max(0,wave-8));
@@ -314,8 +324,9 @@ namespace NangClicker.HexWave
             if (vale)
             {
                 float tilesPerSecond = boss ? 1.10f : type == Granite ? 1.35f : type == Swift ? 2.18f : 1.52f;
-                enemy.eclipseSpeed = tilesPerSecond * waveManager.Spacing * ValeSpeedScale
-                    * (1f + Mathf.Min(0.35f, 0.015f * endless));
+                float speedScale = overload ? OverloadSpeed(eclipseNumber) :
+                    ValeSpeedScale * (1f + Mathf.Min(0.35f, 0.015f * endless));
+                enemy.eclipseSpeed = tilesPerSecond * waveManager.Spacing * speedScale;
             }
             else if (grove) enemy.eclipseSpeed *= 1.35f;
 

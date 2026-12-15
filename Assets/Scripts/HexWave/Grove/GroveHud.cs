@@ -268,7 +268,7 @@ namespace NangClicker.HexWave
             bool occupied=pieces.TryGetValue(hover,out var piece);
             if(!occupied&&((vale?ValePaths.Road(hover):GrovePaths.Road(hover))||hover==mage.Cell)){Hex(point,Coral);return;}
             int slot=occupied?piece.slot:selected;
-            Hex(point,occupied||Gold>=Cost[slot]?Mint:Coral);
+            Hex(point,occupied||Gold>=Price(slot)?Mint:Coral);
             Ports(hover,slot,occupied?piece.dir:facing,true);
         }
     }

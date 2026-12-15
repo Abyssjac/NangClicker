@@ -8,6 +8,13 @@ namespace NangClicker.HexWave.Editor
 {
     public static partial class ValeUIBuilder
     {
+        const string LossAdvice="Cast Pulse on a cannon's mint input to fire it.";
+        const string DebugHint="Choose a layout to start a new run.\nThe four presets begin at wave 9.";
+        const string EnergyGuide="Cannons need energy to fire. Cast Pulse on a mint input or feed it from an Amp. Prisms split energy into thirds. Cannons store each share.";
+        const string RitesGuide="Choose a rite between waves from wave 4.\n\nTempo cuts the beat to 1.9 seconds. Focus adds 50% to partial charges at cannons. A third becomes a half.";
+        const string TrialGuide="Press T to test automatic fire for seven seconds. Towers without a power source stay silent. Compare damage per road tile after each change.";
+        const string PlanGuide="<b>PLANNING</b>\n\n1 to 6<pos=124>Choose a tower\nLeft click<pos=124>Build or turn a tower\nRight click<pos=124>Sell for a full refund\nQ / E / R<pos=124>Rotate the preview\nZ<pos=124>Undo the last change\nT<pos=124>Test automatic fire\nSpace<pos=124>Start the wave\n\n<b>CAMERA</b>\n\nMiddle drag<pos=138>Pan the field\nScroll<pos=138>Zoom to cursor\nHome<pos=138>Restore full view";
+        const string BattleGuide="<b>BATTLE</b>\n\nWASD<pos=100>Move the mage\n1 to 3<pos=100>Choose a spell\nTab<pos=100>Enter or leave overview\n\nOverview locks movement and casting. Enemies keep moving.\n\nHold left click to chant. Release to cast once charged. Move or right-click to cancel. Pulse is unlimited. Other spells refill each wave.\n\n<b>SHORTCUTS</b>\n\nSpace<pos=100>Pause or resume\nG<pos=100>Open or close the Grimoire\nEsc<pos=100>Settings or back";
         static RectTransform Window(string name,float height,string title)
         {
             var r=Panel(ui.shade.transform,name,-245,-height*.5f,490,height,Mid);
@@ -43,12 +50,12 @@ namespace NangClicker.HexWave.Editor
             ui.defeat=Text(end,"Defeat","Core shattered",15,102,460,52,33,Paper,true).gameObject;
             ui.resultInfo=Text(end,"Run summary","",20,180,450,84,20,Snow);
             ui.proceed=Action(end,"Continue","Continue into Endless",52,276,386,54,Cmd.Continue,main:true).gameObject;
-            ui.retry=Text(end,"Advice","Try feeding an Amp into a Lance.",20,276,450,54,18,Gold).gameObject;
+            ui.retry=Text(end,"Advice",LossAdvice,20,276,450,54,18,Gold).gameObject;
             Action(end,"Restart","Start a new campaign",52,345,386,54,Cmd.Campaign);
             ui.defeat.SetActive(false);ui.retry.SetActive(false);
 
             var debug=Window("F8  |  Layout testing",511,"Layout testing");ui.debug=debug.gameObject;
-            Text(debug,"Hint","Choose a layout to start a new run.\nPresets enter Endless at wave 9.",25,188,440,68,19,Paper);
+            Text(debug,"Hint",DebugHint,25,188,440,68,19,Paper);
             string[] names={"Campaign","Trident","Twin Halo","Starfall"};
             for(int i=0;i<4;i++)Action(debug,names[i],names[i],39+i%2*211,270+i/2*66,201,55,Cmd.Debug,i);
             Action(debug,"Back","Close    F8",39,422,412,54,Cmd.Close,main:true);
@@ -59,23 +66,23 @@ namespace NangClicker.HexWave.Editor
         static readonly string[] artNames={"slime","goblin","book","book"};
         static readonly string[][] notes={
             new[]{
-                "Aim along a straight road. A Lance can hit a column of enemies with a single pulse. Feed its rear ports to fire more often.",
-                "Cover two bends at once. The wave spreads as it travels, so leave room between the Fan and its targets.",
-                "A ring erupts on the next tile. Face a junction and gather enemies at the centre with Gravity Well.",
-                "An Amp pulses on its own. Point it into the rear of a cannon, or send the pulse through a Prism to feed several towers.",
-                "Divide one incoming pulse between three outlets. Use an Amp on a branch to bring it back to full strength.",
+                "Aim down a straight road. Cast Pulse on a mint input tile to fire through the column. Cannons never charge on their own.",
+                "Cover two bends with a spreading wave. Feed a mint input with Pulse or a relay. Attack waves cannot power other towers.",
+                "Feed a mint input with Pulse or a relay. A ring erupts on the next tile. Gather enemies there with Gravity Well.",
+                "Keep the inlet clear to send power every beat. Connect a relay directly behind the Amp and it only boosts the signals it receives.",
+                "Each outlet receives a third of the incoming energy. Cannons store each share. With Focus, a 100-point split gives each cannon 50.",
                 "Turn a pulse one hex side to the left. Place a Bend where a straight connection would cross an occupied tile."
             },
             new[]{
-                "Start one wave on the marked tile. It travels up to four rings. Aim near a tower input to wake a chain.",
-                "Strike the centre, then six points two tiles away. Their waves overlap across five rings. Start chanting before the pack arrives.",
+                "Hold for 0.35 seconds, then release to cast. Land directly on a mint input tile to power a tower. The spreading wave only deals damage.",
+                "Strike the centre and six points around it. Overlapping waves deal damage but carry no energy. Chant before the pack arrives.",
                 "Draw enemies off the road for 4.5 seconds. They stop against towers and terrain, then return to their exact place on the path."
             },
             new[]{
                 "A steady procession. Send waves along a straight approach or use a Fan to cover two neighbouring turns.",
                 "A quick runner that slips between volleys. Intercept it early or hold it in a Gravity Well.",
                 "A slow, armoured spellbook. Start dealing damage early and give a second cannon a clear shot near the Core.",
-                "The final threat enters through gate B. One arrival destroys the Core. Layer damage along the whole route."
+                "In the campaign it enters through gate B. One arrival destroys the Core. Layer damage along the whole route."
             }
         };
 
@@ -160,17 +167,17 @@ namespace NangClicker.HexWave.Editor
 
         static void BuildResonance(RectTransform p)
         {
-            Body(p,"Energy","Cannons gain 27 energy per beat. An Amp sends up to 100. Divide it with a Prism and each branch can charge a Lance in one beat.",63,145,420,149);
-            Body(p,"Rites","From wave four, choose a rite while planning.\n\nTempo shortens the beat to 1.9 seconds. Echo replays a triggered Prism or Bend.",63,306,420,165);
+            Body(p,"Energy",EnergyGuide,63,145,420,149);
+            Body(p,"Rites",RitesGuide,63,306,420,165);
             ui.rites=new Button[2];ui.riteAccents=new GameObject[2];
             for(int i=0;i<2;i++)
             {
-                var b=Action(p,i==0?"Tempo":"Echo",i==0?"Tempo":"Echo",63+i*220,485,206,58,i==0?Cmd.Tempo:Cmd.Echo);
+                var b=Action(p,i==0?"Tempo":"Focus",i==0?"Tempo":"Focus",63+i*220,485,206,58,i==0?Cmd.Tempo:Cmd.Focus);
                 ui.rites[i]=b;ui.riteAccents[i]=Underline(b,206,58,i==0);
             }
             ui.resonanceStatus=Text(p,"Availability","",63,555,425,42,17,Rust,true);
             Text(p,"Heading","Field notes",587,47,420,50,32,Leaf,true,TextAlignmentOptions.Left);
-            Body(p,"Instructions","Press T while planning to test the network for seven seconds. Compare the average damage per road tile after each change.",587,145,420,151);
+            Body(p,"Instructions",TrialGuide,587,145,420,151);
             ui.fieldNotes=Text(p,"Results","",587,310,427,252,21,Rust,true,TextAlignmentOptions.TopLeft);
             ui.fieldNotes.lineSpacing=14;
         }
@@ -178,8 +185,8 @@ namespace NangClicker.HexWave.Editor
         static void BuildControls(RectTransform p)
         {
             Text(p,"Heading","Spellcraft",587,47,420,50,32,Leaf,true,TextAlignmentOptions.Left);
-            Body(p,"Building","<b>PLANNING</b>\n\n1 to 6<pos=124>Choose a tower\nLeft click<pos=124>Build or turn a tower\nRight click<pos=124>Sell for a full refund\nQ / E / R<pos=124>Rotate the preview\nZ<pos=124>Undo the last change\nT<pos=124>Test the network\nSpace<pos=124>Start the wave\n\n<b>CAMERA</b>\n\nWASD / MMB<pos=138>Pan the field\nScroll<pos=138>Zoom to cursor\nHome<pos=138>Restore full view",63,141,428,467);
-            Body(p,"Battle","<b>BATTLE</b>\n\nWASD<pos=100>Move the mage\n1 to 3<pos=100>Choose a spell\nTab<pos=100>Enter or leave overview\n\nOverview locks movement and casting. Enemies keep moving.\n\nHold left click to lock a tile and chant. Release when the runes align. Move or right-click to cancel. Charges refill each wave.\n\n<b>SHORTCUTS</b>\n\nSpace<pos=100>Pause or resume\nG<pos=100>Open or close the Grimoire\nEsc<pos=100>Settings or back",587,141,428,467);
+            Body(p,"Building",PlanGuide,63,141,428,467);
+            Body(p,"Battle",BattleGuide,587,141,428,467);
         }
     }
 }

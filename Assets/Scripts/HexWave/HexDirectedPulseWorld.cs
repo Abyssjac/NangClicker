@@ -16,7 +16,7 @@ namespace NangClicker.HexWave
             public IReadOnlyList<HexCoordinate> Path => path;
             internal readonly List<HexCoordinate> path = new List<HexCoordinate>();
             internal HexCoordinate origin, axis;
-            internal int length, next, entered;
+            internal int length, next, entered, hops;
             internal bool stopped;
             internal float interval, duration;
             internal AnimationCurve curve;
@@ -31,12 +31,12 @@ namespace NangClicker.HexWave
         public int ActiveCount => pulses.Count;
         internal HexDirectedPulseWorld(HexWaveWorld world) { this.world = world; }
 
-        internal bool Emit(HexCoordinate origin, int direction, int length, double energy, HexTurretWaveProperty shape, HexWaveSettings settings, Action completed = null)
+        internal bool Emit(HexCoordinate origin, int direction, int length, double energy, HexTurretWaveProperty shape, HexWaveSettings settings, Action completed = null, int hops = 0)
         {
             if (world.IsBlocked(origin) || length < 1 || energy <= 0 || double.IsNaN(energy) || double.IsInfinity(energy) || !shape.Validate()) return false;
             energy = Math.Min(energy, shape.maxOutputEnergy);
             var pulse = new Pulse { Id = ++nextId, Energy = energy, StartedAt = world.Time, origin = origin,
-                axis = HexCoordinate.GetNeighborDirection(1).Rotate(direction), length = length,
+                axis = HexCoordinate.GetNeighborDirection(1).Rotate(direction), length = length, hops = hops,
                 interval = shape.secondsPerCell, duration = shape.pulseDuration,
                 curve = new AnimationCurve(shape.heightCurve.keys), settings = settings, completed = completed,
                 PeakHeight = shape.maxPulseHeight * (float)Math.Sqrt(energy / shape.maxOutputEnergy) };
@@ -69,7 +69,7 @@ namespace NangClicker.HexWave
                     HexCoordinate cell = pulse.next < pulse.path.Count ? pulse.path[pulse.next] : pulse.path[pulse.path.Count - 1] + pulse.axis;
                     if (world.IsBlocked(cell))
                     {
-                        world.Turrets.ReceiveDirected(cell, cell + pulse.axis.Rotate(3), pulse.Energy, pulse.settings);
+                        world.Turrets.ReceiveDirected(cell, cell + pulse.axis.Rotate(3), pulse.Energy, pulse.settings, pulse.hops);
                         pulse.stopped = true;
                     }
                     else if (pulse.next >= pulse.path.Count)

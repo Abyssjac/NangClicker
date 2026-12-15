@@ -246,12 +246,13 @@ namespace NangClicker.HexWave
             foreach (var r in recoveries) if (r.index == i) h += RecoveryValue(r, false);
             return h;
         }
+        internal float DamageScale {get;set;} = 1f;
         public float GetDamageHeight(HexCoordinate cell)
         {
             if (!indices.TryGetValue(cell, out int index) || blocked[index]) return 0;
             float height = 0;
             foreach (var field in fields) height += field.height[index];
-            return height;
+            return height * DamageScale;
         }
 
         public float GetVelocity(int i)

@@ -40,10 +40,12 @@ namespace NangClicker.HexWave
                 messageEnd = 0;
             }
         }
-        public int Capacity(int index) => (uint)index < Limit.Length ? Limit[index] : 0;
-        public int Remaining(int index) => (uint)index < remaining.Length ? remaining[index] : 0;
+        public bool Unlimited(int slot) => vale && slot == 0;
+        // An unlimited spell always has one cast available. The UI displays infinity.
+        public int Capacity(int index) => Unlimited(index) ? 1 : (uint)index < Limit.Length ? Limit[index] : 0;
+        public int Remaining(int index) => Unlimited(index) ? 1 : (uint)index < remaining.Length ? remaining[index] : 0;
         public int CastRange(int index) => (uint)index < Reach.Length ? Reach[index] : 0;
-        public float Seconds(int index) => (uint)index < Chant.Length ? Chant[index] : 0;
+        public float Seconds(int index) => Unlimited(index) ? .35f : (uint)index < Chant.Length ? Chant[index] : 0;
         public bool CanAim(HexCoordinate c) => map && map.IsMovable(c) && Cell.DistanceTo(c) <= CastRange(Selected);
 
         public void Setup(HexWaveManager map, Camera cam, HexPlayerMotor player)
@@ -265,12 +267,14 @@ namespace NangClicker.HexWave
             else if (success)
             {
                 var shape = map.GetTurretWave(Selected == 0 ? Key_HexTurretWavePP.Pulse : Key_HexTurretWavePP.Ring);
-                success = map.World.TryEmitTurretWave(target, 0, Selected == 0 ? 96 : 220, 1,
-                    shape, map.SimulationSettings, 6);
+                success = vale && Selected == 0
+                    ? map.World.TryEmitValePulse(target, shape, map.SimulationSettings)
+                    : map.World.TryEmitTurretWave(target, 0, Selected == 0 ? 96 : 220, 1,
+                        shape, map.SimulationSettings, 6);
             }
             EndCharge(success);
             if (!success) { Inform("Cast blocked"); return false; }
-            remaining[Selected]--;
+            if (!Unlimited(Selected)) remaining[Selected]--;
             releasedSpell = Selected;
             releaseLeft = ReleaseTime;
             if (!vale && Selected == 1 && map.TryGetComponent<EclipseArt>(out var art)) art.Starfall(target);

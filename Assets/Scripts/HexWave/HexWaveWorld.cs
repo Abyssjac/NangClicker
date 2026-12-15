@@ -379,22 +379,41 @@ namespace NangClicker.HexWave
         }
         internal void FailSimulation(string reason) { if (SimulationFault == null) SimulationFault = reason; }
 
+        // The soft ripple deals damage. Its centre sends one distinct signal per aligned
+        // inlet, even when two towers share the same tile. Ring-down never recharges it.
+        public bool TryEmitValePulse(HexCoordinate target, HexTurretWaveProperty shape, HexWaveSettings settings)
+        {
+            if(!Turrets.DirectedPowerOnly || !shape || shape.IsDirected ||
+                !TryEmitTurretWave(target,0,96,1,shape,settings,6,.08f))return false;
+            for(int side=0;side<6;side++)
+            {
+                if(!Turrets.TryGet(target.GetNeighbor(side),out var tower))continue;
+                for(int port=0;port<tower.Data.inputs.Length;port++)
+                {
+                    if(tower.InputCell(port)!=target)continue;
+                    Turrets.ReceiveDirected(tower.Cell,target,100,settings);
+                    break;
+                }
+            }
+            return true;
+        }
+
         internal void EmitTurretWave(HexCoordinate origin, int direction, double energy, float sign,
             HexTurretWaveProperty shape, HexWaveSettings settings)
             =>TryEmitTurretWave(origin,direction,energy,sign,shape,settings,6);
 
         internal bool TryEmitTurretWave(HexCoordinate origin,int direction,double energy,float sign,
-            HexTurretWaveProperty shape,HexWaveSettings settings,int propagationLength)
+            HexTurretWaveProperty shape,HexWaveSettings settings,int propagationLength,float damageScale=1f,int hops=0)
         {
             if(shape==null||IsBlocked(origin)||energy<=0||double.IsInfinity(energy)||double.IsNaN(energy)||HasFault||
                 settings.mass<=0||!HexSpellProperty.Finite(settings.mass)||shape.ResolveCells(this,origin,direction,propagationLength).Count==0)return false;
-            if(shape.IsDirected) return Directed.Emit(origin,direction,propagationLength,energy,shape,settings);
+            if(shape.IsDirected) return Directed.Emit(origin,direction,propagationLength,energy,shape,settings,hops:hops);
             // The Eclipse board stays fixed in combat. A barrel can reuse its linear
             // wave field while it rings down instead of allocating a field per shot.
             if(CombineTurretFields)
                 foreach(var wave in casts)
-                    if(wave.Reignite(shape,origin,direction,energy,sign,propagationLength))return true;
-            casts.Add(new HexSpellWave(this,shape,origin,direction,energy,sign,settings,propagationLength));
+                    if(wave.DamageScale==damageScale && wave.Reignite(shape,origin,direction,energy,sign,propagationLength))return true;
+            casts.Add(new HexSpellWave(this,shape,origin,direction,energy,sign,settings,propagationLength){DamageScale=damageScale});
             return !HasFault;
         }
 

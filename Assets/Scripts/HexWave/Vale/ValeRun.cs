@@ -6,7 +6,7 @@ namespace NangClicker.HexWave
     public sealed partial class EclipseRun
     {
         ValeStage vale;
-        bool overview, debugVale;
+        bool overview, debugVale, returning, viewReady;
         float atlasScale;
         Vector3 focus;
         float FullSize=>Mathf.Max(16.9f,22.9f/cam.aspect)*map.Spacing;
@@ -21,10 +21,21 @@ namespace NangClicker.HexWave
         {
             dragging=overview=false;
             origin=map.CellsRoot.TransformPoint(new Vector3(0,HexColumnMeshBuilder.TopDatum,5*map.Spacing));
-            centre=origin;
-            atlasScale=requestedZoom=1;
-            focus=origin;
-            PlaceView(focus,FullSize);
+            returning=viewReady;
+            if(!viewReady)
+            {
+                viewReady=true;
+                centre=focus=origin;
+                atlasScale=requestedZoom=1;
+                PlaceView(origin,FullSize);
+            }
+            else
+            {
+                // Pick up the actual frame, including interrupted Tab or zoom transitions.
+                centre=cam.transform.position+cam.transform.forward*55;
+                centre.y=origin.y;
+                atlasScale=requestedZoom=FullSize/cam.orthographicSize;
+            }
         }
         void PlaceView(Vector3 p,float size)
         {
@@ -32,11 +43,31 @@ namespace NangClicker.HexWave
             cam.transform.position=p-cam.transform.forward*55;
         }
 
+        static float ViewBlend(float rate) => 1-Mathf.Exp(-rate*Mathf.Min(Time.unscaledDeltaTime,.05f));
+
         void Survey()
         {
             if(Input.GetKeyDown(KeyCode.Home)){EnterPlan();return;}
             var mouse=(Vector2)Input.mousePosition;
-            if(Input.GetMouseButtonDown(2)&&!OverInterface())
+            bool dragStart=Input.GetMouseButtonDown(2)&&!OverInterface();
+            float wheel=Application.isFocused&&!OverInterface()?Input.mouseScrollDelta.y:0;
+            if(returning && !dragStart && wheel==0)
+            {
+                float blend=ViewBlend(8);
+                centre=Vector3.Lerp(centre,origin,blend);
+                float size=Mathf.Lerp(cam.orthographicSize,FullSize,blend);
+                if((centre-origin).sqrMagnitude<.0001f && Mathf.Abs(FullSize-size)<.01f)
+                {
+                    returning=false;
+                    centre=origin;
+                    size=FullSize;
+                }
+                requestedZoom=atlasScale=FullSize/size;
+                PlaceView(centre,size);
+                return;
+            }
+            returning=false;
+            if(dragStart)
             {
                 dragging=true;
                 requestedZoom=atlasScale;
@@ -46,8 +77,7 @@ namespace NangClicker.HexWave
             if(dragging)centre+=dragOrigin-Ground(mouse);
             else
             {
-                float wheel=Input.mouseScrollDelta.y;
-                if(wheel!=0&&Application.isFocused&&!OverInterface())
+                if(wheel!=0)
                 {
                     zoomAnchor=mouse;
                     requestedZoom=Mathf.Clamp(requestedZoom*Mathf.Pow(1.18f,wheel),1,3.5f);
@@ -60,9 +90,7 @@ namespace NangClicker.HexWave
                     cam.orthographicSize=FullSize/atlasScale;
                     centre+=before-Ground(zoomAnchor);
                 }
-                float x=(Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0);
-                float z=(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0);
-                centre+=new Vector3(x,0,z).normalized*(cam.orthographicSize*1.6f*Mathf.Min(.09f,Time.unscaledDeltaTime));
+
             }
             centre.x=Mathf.Clamp(centre.x,origin.x-18*map.Spacing,origin.x+18*map.Spacing);
             centre.z=Mathf.Clamp(centre.z,origin.z-13*map.Spacing,origin.z+13*map.Spacing);
@@ -79,7 +107,7 @@ namespace NangClicker.HexWave
         }
         void Chase()
         {
-            float t=1-Mathf.Exp(-13*Time.unscaledDeltaTime);
+            float t=ViewBlend(9);
             Vector3 target=overview ? origin : grovePlayer.transform.position;
             target.y=origin.y;
             focus=Vector3.Lerp(focus,target,t);
@@ -152,17 +180,36 @@ namespace NangClicker.HexWave
             {
                 if(!Build(C(x,y),slot,d)) Debug.LogError($"Invalid Vale layout {mode} at {x},{y}");
             }
-            void Branch(int x,int y,int cannon,int direction)
+            void Branch(int x,int y,int cannon,int direction,int gap=0,int leftTurn=0)
             {
                 void Part(int u,int v,int slot,int relative)
                 {
                     var p=C(x,y)+C(u,v).Rotate(direction);
                     Add(p.A,p.B,slot,(relative+direction)%6);
                 }
-                Part(0,-1,3,0);Part(0,0,4,0);
+                Part(0,-1-gap,3,0);Part(0,0,4,0);
                 Part(0,1,3,0);Part(0,2,cannon,0);
                 Part(-1,1,3,5);Part(1,0,3,1);
-                Part(-2,2,1,0);Part(2,0,1,0);
+                Part(-2,2,1,leftTurn);Part(2,0,1,0);
+            }
+            if(mode==4)
+            {
+                // Keep the long feeds open. Each drives one Prism and three boosters.
+                Branch(6,4,1,3,2);
+                Branch(-5,14,0,2,2);
+                Branch(10,-4,2,2,2);
+                Branch(-7,10,0,2,2);
+                Branch(-19,15,0,2,0);
+                Branch(-6,20,1,2,2);
+                Branch(0,-3,1,0,0);
+                // Face the open approach at B instead of the masonry beside A.
+                Branch(-15,21,0,2,leftTurn:5);
+                Branch(9,1,1,1,3);
+                Branch(-2,7,0,1,2);
+                Branch(-7,-4,0,5,0);
+                Branch(-8,16,1,4,2);
+                Branch(15,-3,1,4,2);
+                return;
             }
             if(mode==1)
             {
@@ -182,7 +229,8 @@ namespace NangClicker.HexWave
             }
             Branch(0,-3,1,0);
             Branch(-7,14,1,1);
-            Branch(6,13,0,3);
+            // Pivot the whole branch to keep its inlets connected and avoid the pool at (8,10).
+            Branch(7,12,0,4);
             Branch(15,-3,1,4);
         }
     }

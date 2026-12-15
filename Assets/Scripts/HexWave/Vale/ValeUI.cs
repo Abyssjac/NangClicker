@@ -12,7 +12,7 @@ namespace NangClicker.HexWave
         public enum Command
         {
             Start=1, Test, Undo, Pause, Speed, Settings, Sound, Environment, Book, Close,
-            Restart, Continue, Tempo, Echo, Campaign, Rotate,
+            Restart, Continue, Tempo, Focus, Campaign, Rotate,
             Tower=20, Spell=30, Chapter=40, Entry=50, Debug=60
         }
 
@@ -37,6 +37,8 @@ namespace NangClicker.HexWave
         public GameObject[] towerAccent, spellAccent;
         public RectTransform[] direction;
         public TMP_Text[] prices, charges;
+        public ValeUIMark unlimitedPulse;
+        [HideInInspector] public bool resonanceReady;
         [Header("Portrait")]
         public CanvasGroup portraitGroup;
         public Image portrait;
@@ -47,6 +49,7 @@ namespace NangClicker.HexWave
         public TMP_Text pauseInfo, resultInfo, soundState, environmentState;
         [Header("Grimoire")]
         public Chapter[] chapters;
+        public TMP_Text[] bookPrices;
         public ValeUIMark[] diagrams;
         public TMP_Text fieldNotes, resonanceStatus;
         public Button[] rites;

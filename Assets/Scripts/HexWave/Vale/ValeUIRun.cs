@@ -23,6 +23,10 @@ namespace NangClicker.HexWave
             // The diagrams use the same tower data that the simulation resolves.
             for(int i=0;i<6;i++)
             {
+                int price=Price(i);
+                valeUI.prices[i].text=price.ToString();
+                if(valeUI.bookPrices!=null && i<valeUI.bookPrices.Length && valeUI.bookPrices[i])
+                    valeUI.bookPrices[i].text=price+" g";
                 var data=map.GetTurret(catalog[i].turret);
                 var mark=valeUI.diagrams[i];
                 mark.inputs=System.Array.ConvertAll(data.inputs,key=>(key+5)%6);
@@ -44,7 +48,11 @@ namespace NangClicker.HexWave
                     $"Transfer reach    {data.propagationLength} tiles";
             }
             for(int i=0;i<3;i++)
-                valeUI.chapters[1].stats[i].text=$"{mage.Capacity(i)} {(mage.Capacity(i)==1?"cast":"casts")}    /    {mage.Seconds(i):0.00} s    /    {mage.CastRange(i)} tiles";
+            {
+                int uses=mage.Capacity(i);
+                string count=mage.Unlimited(i)?"Unlimited":$"{uses} {(uses==1?"cast":"casts")}";
+                valeUI.chapters[1].stats[i].text=$"{count}    /    {mage.Seconds(i):0.00} s    /    {mage.CastRange(i)} tiles";
+            }
             for(int i=0;i<4;i++)
             {
                 var enemy=Creature(i);
@@ -83,7 +91,7 @@ namespace NangClicker.HexWave
                         case Cmd.Campaign:CloseOverlay();Restart(0);shownWave=-1;break;
                         case Cmd.Continue:ContinueRun();break;
                         case Cmd.Tempo:
-                        case Cmd.Echo:
+                        case Cmd.Focus:
                             if(Wave>=4 && Phase==Stage.Plan)
                             {
                                 rite=(Cmd)id==Cmd.Tempo?0:1;
@@ -144,8 +152,7 @@ namespace NangClicker.HexWave
             if(shownWave!=Wave)
             {
                 shownWave=Wave;
-                v.wave.text=endless?$"ENDLESS  {Wave}":$"WAVE  {Wave} / 8";
-                v.waveName.text=enemies.EclipseName(Wave);
+                v.wave.text=endless?$"WAVE  {Wave}":$"WAVE  {Wave} / 8";
                 for(int i=0;i<v.forecast.Length;i++)
                 {
                     var row=v.forecast[i];
@@ -162,7 +169,7 @@ namespace NangClicker.HexWave
             {
                 shownGold=Gold;
                 v.gold.text=Gold.ToString();
-                for(int i=0;i<6;i++)v.prices[i].color=Gold>=Cost[i]?Gilt:Coral;
+                for(int i=0;i<6;i++)v.prices[i].color=Gold>=Price(i)?Gilt:Coral;
             }
 
             var location=cam.WorldToViewportPoint(grovePlayer.transform.position);
@@ -184,6 +191,19 @@ namespace NangClicker.HexWave
             Show(v.overview,overview);
             for(int i=0;i<3;i++)
             {
+                bool unlimited=mage.Unlimited(i);
+                if(i==0 && v.unlimitedPulse)
+                {
+                    Show(v.unlimitedPulse.gameObject,unlimited);
+                    Show(v.charges[i].gameObject,!unlimited);
+                    if(unlimited)continue;
+                }
+                if(unlimited)
+                {
+                    v.charges[i].text="Unlimited";
+                    v.charges[i].color=Tints[i];
+                    continue;
+                }
                 v.charges[i].SetText("{0} / {1}",mage.Remaining(i),mage.Capacity(i));
                 v.charges[i].color=mage.Remaining(i)>0?Tints[i]:Coral;
             }
