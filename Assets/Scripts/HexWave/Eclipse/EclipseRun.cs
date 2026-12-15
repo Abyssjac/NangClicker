@@ -93,7 +93,23 @@ namespace NangClicker.HexWave
             sound=gameObject.AddComponent<EclipseSound>();
             art=gameObject.AddComponent<EclipseArt>();
             art.sigils=sigils;
-            art.Setup(map,cam,Gates,default);
+            mage=GetComponent<GroveMage>();
+            vale=GetComponent<ValeStage>();
+            if(mage)
+            {
+                art.Grove=true;
+                if(vale)
+                {
+                    enemies.EnableVale();
+                    enemies.ValeHealthScale=vale.Vitality;
+                    enemies.ValeSpeedScale=vale.March;
+                }
+                else enemies.EnableGrove();
+                grovePlayer=FindFirstObjectByType<HexPlayerMotor>(FindObjectsInactive.Include);
+                mage.Setup(map,cam,grovePlayer);
+            }
+            art.Setup(map,cam,vale?ValePaths.Gates:Gates,default);
+            if(vale)InitValeUI();
             Ready=true;
             Restart(0);
         }
@@ -113,17 +129,25 @@ namespace NangClicker.HexWave
             map.RemoveAllStructures();
             pieces.Clear();
             enemies.SetupEclipse();
+            if(mage)
+            {
+                debugVale=book=false;
+                mage.ResetMage();
+                if(!vale)ResetView();
+            }
             lastHp=enemies.TargetPointsRemaining;
             budget=endless?1200:60;
             wallet=new HexWallet(budget,Keys);
             selected=0;facing=0;
-            if(endless)Preset(mode);
+            if(endless){if(vale)ValePreset(mode);else Preset(mode);}
             Plan();
             noticeEnd=0;
         }
         void Plan()
         {
             art.ClearStarfall();
+            if(mage)mage.ClearEffects();
+            if(vale)EnterPlan();
             enemies.EclipseForecast(Wave,forecast);
             hasResult=hasPrior=false;
             Phase=Stage.Plan;
@@ -157,6 +181,7 @@ namespace NangClicker.HexWave
         public bool Build(HexCoordinate c,int slot,int dir)
         {
             if(Phase!=Stage.Plan||pieces.ContainsKey(c)||slot<0||slot>=Keys.Length)return false;
+            if(mage && c==mage.Cell){Hint(vale?"Occupied by the mage.":"Move the mage off this tile first.");return false;}
             if(Gold<Cost[slot]){Hint("Need more gold. Right-click to sell.");return false;}
             if(test>0)Rebuild();
             if(!Place(c,slot,dir)){Hint("Keep the roads and gates clear.");return false;}
@@ -177,6 +202,7 @@ namespace NangClicker.HexWave
         void UndoBuild()
         {
             if(undo.Count==0)return;
+            if(mage && undo.Peek().ContainsKey(mage.Cell)){Hint("Move off the tile before undoing.");return;}
             pieces.Clear();
             foreach(var pair in undo.Pop())pieces.Add(pair.Key,pair.Value);
             Rebuild();sound.Cue(1);
@@ -239,6 +265,8 @@ namespace NangClicker.HexWave
             undo.Clear();
             Shots=Relays=0;
             Phase=Stage.Battle;
+            if(mage)mage.NewWave();
+            if(vale){dragging=overview=false;focus=centre;}
             tick=cooldown=0;
             enemies.StartEclipseWave(Wave);
             Time.timeScale=fast?2:1;
@@ -267,7 +295,7 @@ namespace NangClicker.HexWave
         }
         public bool Cast(HexCoordinate cell)
         {
-            if(Phase!=Stage.Battle||cooldown>0||paused||!map.IsMovable(cell))return false;
+            if(mage||Phase!=Stage.Battle||cooldown>0||paused||!map.IsMovable(cell))return false;
             if(!map.World.TryEmitTurretWave(cell,0,180,1,map.GetTurretWave(Key_HexTurretWavePP.Ring),map.SimulationSettings,6))return false;
             cooldown=SpellDelay;
             art.Starfall(cell);
@@ -285,9 +313,16 @@ namespace NangClicker.HexWave
                 if(sampleDelay<=0)
                 {
                     sampleDelay+=.1f;
-                    // Compare stationary targets at nine cells per lane, excluding the shared Core.
+                    // Sample every road cell on each route, excluding the Core.
                     for(int lane=0;lane<3;lane++)
                     {
+                        if(mage)
+                        {
+                            var path=(vale?ValePaths.Lanes:GrovePaths.Lanes)[lane];
+                            for(int j=0;j<path.Length-1;j++)
+                                trialDamage[lane]+=HexWaveDamage.Evaluate(map.World.DamageHeight(path[j]),enemies.DamageSettings);
+                            continue;
+                        }
                         var c=Gates[lane];
                         for(int i=0;i<9;i++,c=c.GetNeighbor(lane+2))
                             trialDamage[lane]+=HexWaveDamage.Evaluate(map.World.DamageHeight(c),enemies.DamageSettings);
@@ -315,7 +350,7 @@ namespace NangClicker.HexWave
                 {
                     Relays+=t.OutputCount-old;
                     // Once per beat, replay a real, recently triggered branch.
-                    if(rite==1 && echoDelay>0 && t.Data.kind is HexTurretKind.Splitter or HexTurretKind.Redirector
+                    if(rite==1 && (!mage||Wave>=4) && echoDelay>0 && t.Data.kind is HexTurretKind.Splitter or HexTurretKind.Redirector
                         && !echoes.Contains(t))echoes.Add(t);
                 }
                 counters[t]=t.OutputCount;
@@ -328,6 +363,7 @@ namespace NangClicker.HexWave
                 if(lastHp<=0||(!endless&&Wave==8))
                 {
                     Phase=lastHp<=0?Stage.Lost:Stage.Won;
+                    if(mage)mage.ClearEffects();
                     map.ClearWaves();
                     sound.Cue(lastHp<=0?7:6);
                     return;

@@ -24,6 +24,10 @@ namespace NangClicker.HexWave
             public int hp;
             public int eclipseHealth;
             public float eclipseSpeed;
+            public HexCoordinate[] groveLane;
+            public float groveProgress;
+            public ValeMotion valeMotion;
+            public bool held;
             public bool boss;
             public Transform healthFill;
             public HexTrainingTarget training;
@@ -164,7 +168,7 @@ namespace NangClicker.HexWave
         {
             if (!wavesReady || wavesCleared || ((!showcase || eclipse) && targetPointsRemaining <= 0)) return;
             simulationClock += dt;
-            if(preferOpenCells)CountOccupants();
+            if(preferOpenCells && !vale)CountOccupants();
 
             if (simulationClock + 1e-6 >= nextHurtTime)
             {
@@ -207,7 +211,8 @@ namespace NangClicker.HexWave
                 var request=pendingSpawns[spawnIndex];
                 var cell = request.source.Cell;
                 if (!eclipse && !TrySpawnCell(request.source, out cell)) break;
-                CreateMovingEnemy(request.enemy,cell,true,request.enemy.infiniteHealth,request.boss);
+                var spawnedEnemy = CreateMovingEnemy(request.enemy,cell,true,request.enemy.infiniteHealth,request.boss);
+                if (grove) spawnedEnemy.groveLane = (vale ? ValePaths.Lanes : GrovePaths.Lanes)[(int)request.source.Id];
                 spawnIndex++;
                 spawned=true;
             }
@@ -283,6 +288,8 @@ namespace NangClicker.HexWave
 
         private bool AdvanceEnemy(MovingEnemy enemy, float dt)
         {
+            if (vale && AdvanceValeGravity(enemy, dt)) return false;
+            if (grove) return AdvanceGroveEnemy(enemy, dt);
             var attraction = waveManager.World.Attraction.Select(enemy.cell, enemy.attractionId);
             int owner = attraction != null ? attraction.Id : 0;
             if(manualSandbox)EnsureSandboxRoutes(enemy);
@@ -378,12 +385,27 @@ namespace NangClicker.HexWave
         {
             if (!usePortalWaves && !manualSandbox) return;
             float blend = Time.timeScale==0 ? 1 : Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+            int clustered = 0;
             foreach (var enemy in movingEnemies)
             {
-                Vector3 a = waveManager.TryGetSurfacePoint(enemy.from, out var surfaceA) ? surfaceA : enemy.position;
-                Vector3 b = waveManager.TryGetSurfacePoint(enemy.to, out var surfaceB) ? surfaceB : enemy.position;
                 Vector3 position = Vector3.Lerp(enemy.previousPosition, enemy.position, blend);
-                position.y = Mathf.Lerp(a.y, b.y, enemy.fraction) + 0.025f;
+                // Keep the centre readable when several health bars share a capture point.
+                // Only the renderers spread out. The simulated hit cell and return path stay exact.
+                if (vale && enemy.valeMotion.phase == ValePhase.Captured && clustered++ > 0)
+                {
+                    float angle = 2.39996f * clustered + .85f * (float)simulationClock;
+                    position += new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle)) *
+                        (waveManager.Spacing * Mathf.Min(.38f,.21f*Mathf.Sqrt(clustered)));
+                }
+                // During an excursion the samples already contain the actual
+                // ground heights. Interpolate all axes across the tile edge.
+                if (!vale || enemy.valeMotion.phase == ValePhase.March)
+                {
+                    Vector3 a = waveManager.TryGetSurfacePoint(enemy.from, out var surfaceA) ? surfaceA : enemy.position;
+                    Vector3 b = waveManager.TryGetSurfacePoint(enemy.to, out var surfaceB) ? surfaceB : enemy.position;
+                    position.y = Mathf.Lerp(a.y, b.y, enemy.fraction);
+                }
+                position.y += 0.025f;
                 enemy.view.position = position;
                 if(enemy.bounce!=null && waveManager.TryGetCellIndex(enemy.cell,out int index))
                     enemy.bounce.ObserveWave(waveManager.GetDamageHeight(index),waveManager.World.Velocity(enemy.cell),knockupHeightMultiplier);
@@ -415,6 +437,8 @@ namespace NangClicker.HexWave
                     else if (enemy.healthText != null) enemy.healthText.text = $"∞  ·  {enemy.training.totalDamage} DMG";
                     continue;
                 }
+                if (vale && enemy.valeMotion.phase == ValePhase.Returning)
+                    ValeReturnDamage += Math.Min(enemy.hp, damage);
                 enemy.hp = (int)Math.Max(0, enemy.hp - damage);
                 if (eclipse) UpdateEclipseHealth(enemy);
                 if (enemy.healthText != null) enemy.healthText.text = $"{enemy.hp} / {enemy.data.maxHealth}";
@@ -438,6 +462,8 @@ namespace NangClicker.HexWave
 
         private bool CanBlockPortalRoute(HexCoordinate cell)
         {
+            if (vale) return !ValePaths.Road(cell) && movingEnemies.Count == 0;
+            if (grove && GrovePaths.Road(cell)) return false;
             foreach (var portal in portals)
                 if (portal == null || portal.Cell == cell) return false;
             foreach (var enemy in movingEnemies)

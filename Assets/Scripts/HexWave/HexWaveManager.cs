@@ -72,7 +72,10 @@ namespace NangClicker.HexWave
         {
             if (turretWaveDatabase == null && PropertyDatabaseManager.Instance != null)
                 turretWaveDatabase = PropertyDatabaseManager.Instance.GetDatabase<HexTurretWaveDatabase>();
-            return turretWaveDatabase != null ? turretWaveDatabase.GetByEnum(key) : null;
+            var template = turretWaveDatabase != null ? turretWaveDatabase.GetByEnum(key) : null;
+            if (Application.isPlaying && key == Key_HexTurretWavePP.Line && TryGetComponent<ValeStage>(out var vale))
+                return vale.LocalLine(template);
+            return template;
         }
 
         public bool IsRaisedTerrain(HexCoordinate cell) => world != null && world.IsRaisedTerrain(cell);

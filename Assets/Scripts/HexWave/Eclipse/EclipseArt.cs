@@ -8,6 +8,7 @@ namespace NangClicker.HexWave
     [DisallowMultipleComponent, DefaultExecutionOrder(100)]
     public sealed class EclipseArt : MonoBehaviour
     {
+        private static readonly int ApproachId = Shader.PropertyToID("_Approach");
         private static readonly int TileId = Shader.PropertyToID("_Tile");
         private static readonly int SignalId = Shader.PropertyToID("_Signal");
 
@@ -16,7 +17,7 @@ namespace NangClicker.HexWave
             public HexCellView cell;
             public Renderer renderer;
             public Material original;
-            public Vector4 tile, signal;
+            public Vector4 tile, signal, approach;
             public int gateBit;
         }
 
@@ -24,6 +25,8 @@ namespace NangClicker.HexWave
         private Camera view;
         private HexCoordinate[] gates;
         private HexCoordinate core;
+        public bool Grove;
+        ValeStage vale;
         public Sprite[] sigils;
         private Material enamel, sky, sparks, conduit;
         private GameObject sealRoot;
@@ -44,12 +47,13 @@ namespace NangClicker.HexWave
         public void Setup(HexWaveManager map, Camera cam, HexCoordinate[] gates, HexCoordinate core)
         {
             this.map = map;
+            vale = map.GetComponent<ValeStage>();
             view = cam;
             this.gates = gates;
             this.core = core;
             properties = new MaterialPropertyBlock();
-            enamel = new Material(Resources.Load<Shader>("EclipseEnamel"));
-            sky = new Material(Resources.Load<Shader>("EclipseSky"));
+            enamel = new Material(Resources.Load<Shader>(Grove ? "GroveTerrace" : "EclipseEnamel"));
+            sky = new Material(Resources.Load<Shader>(Grove ? "GroveForest" : "EclipseSky"));
             sparks = new Material(Resources.Load<Shader>("EclipseGlint"));
             CreateGlitter();
             CreateSeals();
@@ -72,6 +76,7 @@ namespace NangClicker.HexWave
             enamel.SetVector("_Origin", new Vector4(origin.x, origin.z, 1f / spacing, 0));
             plates = new Plate[map.CellCount];
             var bounds = new Bounds(core.ToLocalPosition(spacing), Vector3.zero);
+            var routes = vale ? ValePaths.Lanes : GrovePaths.Lanes;
             for (int i = 0; i < plates.Length; i++)
             {
                 ref var plate = ref plates[i];
@@ -81,11 +86,34 @@ namespace NangClicker.HexWave
                 bounds.Encapsulate(cell.ToLocalPosition(spacing));
                 plate.original = plate.renderer.sharedMaterial;
                 plate.renderer.sharedMaterial = enamel;
-                // Each lane is exactly one hex axis, so equality selects only cells on the segment.
+                // Eclipse has three straight lanes. Grove uses the same route arrays as enemy movement.
                 int role = cell == core ? 4 : map.IsFixedBoundary(i) ? 1 : 0;
                 var delta = core.ToLocalPosition(1) - cell.ToLocalPosition(1);
                 int distance = cell.DistanceTo(core);
-                if (role == 0)
+                if (vale && role == 1 && ValePaths.Landmark(cell) == 2) role = 5;
+                if (Grove && role == 0 && (vale ? ValePaths.Road(cell) : GrovePaths.Road(cell)))
+                {
+                    for (int g = 0; g < routes.Length; g++)
+                    {
+                        var lane = routes[g];
+                        int step = System.Array.IndexOf(lane, cell);
+                        if (step < 0 || step+1 >= lane.Length) continue;
+                        plate.gateBit |= 1 << g;
+                        role = step == 0 ? 3 : 2;
+                        distance = lane.Length - 1 - step;
+                        delta = lane[step+1].ToLocalPosition(1) - cell.ToLocalPosition(1);
+                        if (step == 0) continue;
+                        var incoming = lane[step-1].ToLocalPosition(1) - cell.ToLocalPosition(1);
+                        if (plate.approach == Vector4.zero)
+                            plate.approach = new Vector4(incoming.x, incoming.z, 0, 0);
+                        else if (Mathf.Abs(plate.approach.x-incoming.x) + Mathf.Abs(plate.approach.y-incoming.z) > .01f)
+                        {
+                            plate.approach.z = incoming.x;
+                            plate.approach.w = incoming.z;
+                        }
+                    }
+                }
+                else if (!Grove && role == 0)
                     for (int g = 0; g < gates.Length; g++)
                     {
                         if (gates[g].DistanceTo(cell) + distance != gates[g].DistanceTo(core)) continue;
@@ -97,6 +125,25 @@ namespace NangClicker.HexWave
                 plate.tile = new Vector4(delta.x, delta.z, distance, role);
                 plate.signal.w = Sample();
                 Apply(ref plate);
+            }
+
+            if (Grove)
+            {
+                if (backdrop == null)
+                {
+                    backdrop = new GameObject("Grove | Academy ruins", typeof(MeshFilter), typeof(MeshRenderer));
+                    backdrop.transform.SetParent(map.CellsRoot, false);
+                    disc = GroveScenery.Build(vale != null);
+                    backdrop.GetComponent<MeshFilter>().sharedMesh = disc;
+                    var forest = backdrop.GetComponent<MeshRenderer>();
+                    forest.shadowCastingMode = ShadowCastingMode.Off;
+                    forest.receiveShadows = false;
+                    forest.sharedMaterial = sky;
+                }
+                backdrop.transform.localScale = Vector3.one * spacing;
+                backdrop.transform.localPosition = (vale ? Vector3.zero : bounds.center) + Vector3.up * HexColumnMeshBuilder.TopDatum;
+                if (vale) backdrop.SetActive(vale.EnableEnvironment);
+                return;
             }
 
             float radius = bounds.extents.x / spacing + 1.1f;
@@ -128,6 +175,7 @@ namespace NangClicker.HexWave
 
         private void Apply(ref Plate plate)
         {
+            if (Grove) properties.SetVector(ApproachId, plate.approach);
             properties.SetVector(TileId, plate.tile);
             properties.SetVector(SignalId, plate.signal);
             plate.renderer.SetPropertyBlock(properties);
@@ -136,9 +184,25 @@ namespace NangClicker.HexWave
         private void LateUpdate()
         {
             if (plates == null || map == null || !map.IsInitialized) return;
+            if (vale && backdrop && backdrop.activeSelf != vale.EnableEnvironment) backdrop.SetActive(vale.EnableEnvironment);
             if (seals != null) DrawSeals();
             bool flicker = Time.time >= nextFlicker;
-            if (flicker) nextFlicker = Time.time + .115f;
+            if (flicker)
+            {
+                nextFlicker = Time.time + .115f;
+                if (Grove && (!vale || vale.EnableEnvironment))
+                {
+                    // Warm drifting pollen stays outside the grid and shares the spark budget.
+                    float side = Sample() < .5f ? -1 : 1;
+                    var position = backdrop.transform.TransformPoint(
+                        new Vector3(side * ((vale ? 19 : 10.3f) + Sample() * 5), Sample()*1.25f, Sample()*(vale?29:17)-8.5f));
+                    glitter.Emit(new ParticleSystem.EmitParams {
+                        position = position, velocity = new Vector3(.13f,.27f,.01f),
+                        startLifetime = 1.63f, startColor = new Color(1,.84f,.35f,.82f),
+                        startSize = .11f + Sample()*.17f
+                    },1);
+                }
+            }
             float fraction = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
             for (int i = 0; i < plates.Length; i++)
             {
@@ -199,7 +263,7 @@ namespace NangClicker.HexWave
             var world = map.World;
             float unit = map.Spacing;
             float castAge = (float)(world.Time - castTime)/1.15f;
-            if(castAge>=0&&castAge<1)
+            if(!vale&&castAge>=0&&castAge<1)
             {
                 float r = unit*Mathf.Lerp(1.1f,3.1f,1-Mathf.Pow(1-castAge,3));
                 var tint = new Color(1,.71f,.29f,1-castAge);

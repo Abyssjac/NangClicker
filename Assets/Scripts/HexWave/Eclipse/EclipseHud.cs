@@ -26,6 +26,8 @@ namespace NangClicker.HexWave
         void Update()
         {
             if(!Ready)return;
+            if(vale){ValeInput();TickValeUI();return;}
+            if(mage){GroveInput();return;}
             Frame(map,cam);
             if(Input.GetKeyDown(KeyCode.Escape))
             {
@@ -139,6 +141,33 @@ namespace NangClicker.HexWave
             var prior=GUI.matrix;
             GUI.matrix=Matrix4x4.Scale(new Vector3(Unit,Unit,1));
             GUI.depth=-10;
+            if(mage)
+            {
+                if(vale)
+                {
+                    if(!Modal && Event.current.type==EventType.Repaint)
+                    {
+                        GroveBoard();
+                        if(Phase==Stage.Plan || overview)
+                        {
+                            var p=Project(mage.Cell);
+                            p.y-=cam.pixelHeight/Unit*(map.Spacing*1.68f)/(2*cam.orthographicSize)+6;
+                            if(p.x>12&&p.x<W-12&&p.y>82&&p.y<H-110)
+                            {
+                                for(int i=-1;i<=1;i+=2)
+                                {
+                                    var top=p+new Vector2(8*i,-6);
+                                    Line(top,p,Pine,7);
+                                    Line(top,p,Gilt,3);
+                                }
+                            }
+                        }
+                    }
+                }
+                else GroveGui();
+                GUI.matrix=prior;
+                return;
+            }
             if(Event.current.type==EventType.Repaint)Board();
             bool enabledBefore=GUI.enabled;
             GUI.enabled=!menu&&!paused&&Phase is Stage.Plan or Stage.Battle;
@@ -432,7 +461,7 @@ namespace NangClicker.HexWave
                     foreach(var cell in shape.ResolveCells(map.World,next,(d+5)%6,t.propagationLength))
                     {
                         var q=Project(cell);
-                        Box(new Rect(q.x-4,q.y-4,8,8),Road(cell)?GoldInk:new Color(.7f,.93f,1,.6f),4);
+                        Box(new Rect(q.x-4,q.y-4,8,8),(vale?ValePaths.Road(cell):mage?GrovePaths.Road(cell):Road(cell))?GoldInk:new Color(.7f,.93f,1,.6f),4);
                     }
                     Arrow(start,end,GoldInk,3);
                     continue;

@@ -11,6 +11,10 @@ namespace NangClicker.HexWave
     {
         private const int EclipseBossDamage = 24;
         private bool eclipse;
+        private bool grove;
+        private double gravityUntil;
+        private Vector3 gravityCenter;
+        private float gravityRadiusSquared;
         private int eclipseNumber;
         private Sprite eclipseBarSprite;
 
@@ -103,10 +107,96 @@ namespace NangClicker.HexWave
         }
         public bool EclipseCleared => eclipseNumber > 0 && Queued == 0 && movingEnemies.Count == 0 && targetPointsRemaining > 0;
 
+        public void EnableGrove() => grove = true;
+
+        public float GrovePulledTiles { get; private set; }
+        public int GroveHeldCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var enemy in movingEnemies) if (enemy.held) count++;
+                return count;
+            }
+        }
+
+        // All distances below are measured in tile spacings on the ground plane.
+        // Bouncing visuals and surface waves never change the field's footprint.
+        public bool GroveGravity(HexCoordinate target, float duration, float radius)
+        {
+            if (!grove || !eclipse || eclipseNumber < 1 || targetPointsRemaining == 0 ||
+                SimulationPaused || EclipseCleared || !HexSpellProperty.Finite(duration) ||
+                !HexSpellProperty.Finite(radius) || duration <= 0 || radius <= 0 ||
+                !waveManager.TryGetCell(target, out var tile) || tile.IsWall) return false;
+            if (vale) valeWellId++;
+            gravityUntil = simulationClock + duration;
+            gravityCenter = target.ToLocalPosition(1);
+            gravityRadiusSquared = radius * radius;
+            return true;
+        }
+
+        // A bend can enter the circle twice. Scan only the contiguous in-range
+        // portion of this enemy's birth lane, never the branch of another gate.
+        private int GravityAnchor(HexCoordinate[] lane, float progress)
+        {
+            if (simulationClock >= gravityUntil) return -1;
+            int segment = Mathf.FloorToInt(progress);
+            var current = Vector3.Lerp(lane[segment].ToLocalPosition(1),
+                lane[segment+1].ToLocalPosition(1), progress-segment);
+            if ((current-gravityCenter).sqrMagnitude > gravityRadiusSquared) return -1;
+
+            float best = float.PositiveInfinity;
+            int anchor = -1;
+            for (int direction = -1; direction <= 1; direction += 2)
+            {
+                int start = direction < 0 ? segment : segment+1;
+                // A spell may never drag an enemy into the Core.
+                for (int i = start; i >= 0 && i < lane.Length-1; i += direction)
+                {
+                    float distance = (lane[i].ToLocalPosition(1)-gravityCenter).sqrMagnitude;
+                    if (distance > gravityRadiusSquared) break;
+                    if (distance > best + 0.0001f ||
+                        (Mathf.Abs(best-distance) < 0.0001f && i > anchor)) continue;
+                    best = distance;
+                    anchor = i;
+                }
+            }
+            return anchor;
+        }
+
+        private bool AdvanceGroveEnemy(MovingEnemy enemy, float dt)
+        {
+            var lane = enemy.groveLane;
+            float previous = enemy.groveProgress;
+            int anchor = vale ? -1 : GravityAnchor(lane, previous);
+            int end = lane.Length - 1;
+            if (anchor >= 0)
+            {
+                float pullSpeed = enemy.boss ? 0.72f : 2.75f;
+                enemy.groveProgress = Mathf.MoveTowards(previous, anchor, pullSpeed * dt);
+                GrovePulledTiles += Mathf.Max(0, previous - enemy.groveProgress);
+            }
+            else enemy.groveProgress += enemy.eclipseSpeed * dt / waveManager.Spacing;
+            enemy.held = anchor >= 0 && enemy.groveProgress == anchor;
+            if (enemy.groveProgress >= end) return true;
+
+            int segment = Mathf.FloorToInt(enemy.groveProgress);
+            enemy.from = lane[segment];
+            enemy.to = lane[segment+1];
+            enemy.fraction = enemy.groveProgress - segment;
+            enemy.cell = enemy.fraction < 0.5f ? enemy.from : enemy.to;
+            enemy.position = Vector3.Lerp(waveManager.GetSimulationSurface(enemy.from),
+                waveManager.GetSimulationSurface(enemy.to), enemy.fraction);
+            return false;
+        }
+
         public void SetupEclipse()
         {
             eclipse = true;
             eclipseNumber = 0;
+            gravityUntil = 0;
+            GrovePulledTiles = 0;
+            ResetValeCounters();
             initialTargetPoints = 24;
             SimulationPaused = false;
             ResetEnemySimulation();
@@ -117,6 +207,9 @@ namespace NangClicker.HexWave
             if (!eclipse || !ShowcaseReady || number < 1 || Queued != 0 ||
                 movingEnemies.Count != 0 || targetPointsRemaining == 0) return;
             eclipseNumber = number;
+            gravityUntil = 0;
+            GrovePulledTiles = 0;
+            ResetValeCounters();
             var pattern = Pattern(number);
             foreach (var pack in pattern.packs)
             {
@@ -151,6 +244,8 @@ namespace NangClicker.HexWave
 
         private bool NextEclipseCell(HexCoordinate current, out HexCoordinate next)
         {
+            if (vale) return ValePaths.Next(current, out next);
+            if (grove) return GrovePaths.Next(current, out next);
             next = current;
             if (!distanceField.TryGetValue(current, out int distance) || distance == 0) return false;
             for (int i = 0; i < 6; i++)
@@ -171,9 +266,21 @@ namespace NangClicker.HexWave
             public bool boss;
         }
 
-        static int EclipseHealth(int wave, HexEnemyProperty data, bool boss)
+        // Shared roads give the central outlet more contact time. Let the
+        // third wave warn a single straight-line defence before the heavy flanks.
+        static readonly float[] GroveVitality = { .60f, .85f, 1.95f, 2.5f, 3.4f, 3.6f, 4f, 4.3f };
+
+        int EclipseHealth(int wave, HexEnemyProperty data, bool boss)
         {
-            float vitality=Pattern(wave).vitality*(1+.12f*Mathf.Max(0,wave-8));
+            int index = wave <= 8 ? Mathf.Max(0, wave - 1) : 4 + (wave - 9) % 4;
+            float vitality = (grove ? GroveVitality[index] : Pattern(wave).vitality)
+                * (1 + .12f * Mathf.Max(0,wave-8));
+            if (vale)
+            {
+                // The short Lance no longer tracks the Codex across the last bend.
+                // Tune only this scene. The first two teaching waves keep their original health.
+                vitality *= ValeHealthScale * (boss ? .72f : wave < 3 ? 1 : .85f);
+            }
             return Mathf.Clamp(Mathf.RoundToInt(data.maxHealth*vitality*(boss?2.16f:1f)),1,1000000);
         }
         public void EclipseForecast(int number,List<EclipseGroup> result)
@@ -203,6 +310,14 @@ namespace NangClicker.HexWave
             enemy.hp = enemy.eclipseHealth = EclipseHealth(eclipseNumber,enemy.data,boss);
             enemy.eclipseSpeed = (boss ? 0.42f : type == Granite ? 0.55f : type == Swift ? 1.07f : 0.75f)
                 * (1f + Mathf.Min(0.35f, 0.015f * endless));
+            // The three roads now span 11 to 17 steps rather than nine.
+            if (vale)
+            {
+                float tilesPerSecond = boss ? 1.10f : type == Granite ? 1.35f : type == Swift ? 2.18f : 1.52f;
+                enemy.eclipseSpeed = tilesPerSecond * waveManager.Spacing * ValeSpeedScale
+                    * (1f + Mathf.Min(0.35f, 0.015f * endless));
+            }
+            else if (grove) enemy.eclipseSpeed *= 1.35f;
 
             if (boss)
             {
