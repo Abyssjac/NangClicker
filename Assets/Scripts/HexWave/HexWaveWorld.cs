@@ -46,6 +46,9 @@ namespace NangClicker.HexWave
         public string SimulationFault { get; private set; }
         public bool HasFault => SimulationFault != null;
         public double Time { get; private set; }
+        // Maps with only fixed and absorbing walls can skip the per-substep gain scan.
+        internal bool HasGainBoundaries { get; set; } = true;
+        internal bool CombineTurretFields { get; set; }
         public int WallVersion { get; private set; }
         public int TerrainVersion { get; private set; }
         public int ActiveWallCount => wallLeases.Count + raisedTerrain.Count;
@@ -368,7 +371,7 @@ namespace NangClicker.HexWave
                 Turrets.Step(dt, casts);
                 Attraction.Step();
                 RelayWaves();
-                Amplify();
+                if (HasGainBoundaries) Amplify();
                 ProcessBoundaries();
             }
             foreach (var cast in casts) cast.CheckSleep();
@@ -386,6 +389,11 @@ namespace NangClicker.HexWave
             if(shape==null||IsBlocked(origin)||energy<=0||double.IsInfinity(energy)||double.IsNaN(energy)||HasFault||
                 settings.mass<=0||!HexSpellProperty.Finite(settings.mass)||shape.ResolveCells(this,origin,direction,propagationLength).Count==0)return false;
             if(shape.IsDirected) return Directed.Emit(origin,direction,propagationLength,energy,shape,settings);
+            // The Eclipse board stays fixed in combat. A barrel can reuse its linear
+            // wave field while it rings down instead of allocating a field per shot.
+            if(CombineTurretFields)
+                foreach(var wave in casts)
+                    if(wave.Reignite(shape,origin,direction,energy,sign,propagationLength))return true;
             casts.Add(new HexSpellWave(this,shape,origin,direction,energy,sign,settings,propagationLength));
             return !HasFault;
         }

@@ -59,6 +59,24 @@ namespace NangClicker.HexWave
         private int wallVersion = -1;
         private float chargeElapsed;
         private double releasedAt;
+        private HexTurretWaveProperty turretShape;
+        private int barrelLength;
+        private double barrelEnergy;
+        private float barrelSign;
+
+        // Only exact, stationary matches are reusable. A scheduled burst must
+        // finish before its event slots can be rearmed. Physical motion persists.
+        internal bool Reignite(HexTurretWaveProperty shape, HexCoordinate cell, int rotation,
+            double energy, float sign, int length)
+        {
+            if(Origin!=cell || Direction!=rotation || !ReferenceEquals(shape,turretShape) ||
+                wallVersion!=world.WallVersion || barrelEnergy!=energy || barrelSign!=sign ||
+                barrelLength!=length || Phase!=HexCastPhase.Released || PendingEventCount!=0)return false;
+            releasedAt=world.Time;
+            foreach(var seed in events)seed.done=false;
+            ProcessEvents();
+            return true;
+        }
 
         private const float RecoveryDuration = 0.16f;
         internal bool AutoRelease { get; }
@@ -113,6 +131,7 @@ namespace NangClicker.HexWave
             this.settings = settings;
             Origin = origin;
             Direction = (direction % 6 + 6) % 6;
+            turretShape=shape; barrelLength=propagationLength; barrelEnergy=energy; barrelSign=sign;
             singlePath=shape.shape==HexTurretWaveShape.SinglePath;
             pathAxis=HexCoordinate.GetNeighborDirection(1).Rotate(Direction);
             ChargeDuration = HexSpellProperty.MinimumChargeDuration;
@@ -316,9 +335,19 @@ namespace NangClicker.HexWave
                 if (blocked[e.index]) continue;
                 if (e.mode == HexSpellEventMode.Impulse)
                 {
-                    var field = new Field(cells.Count);
-                    field.velocity[e.index] = e.value / settings.mass;
-                    fields.Add(field);
+                    if(world.CombineTurretFields && turretShape!=null && fields.Count>0)
+                    {
+                        // With fixed boundaries the spring system is linear.
+                        // Add momentum at the firing time, leaving displacement intact.
+                        fields[0].velocity[e.index]+=e.value/settings.mass;
+                        fields[0].quiet=0;
+                    }
+                    else
+                    {
+                        var field = new Field(cells.Count);
+                        field.velocity[e.index] = e.value / settings.mass;
+                        fields.Add(field);
+                    }
                 }
                 else
                 {

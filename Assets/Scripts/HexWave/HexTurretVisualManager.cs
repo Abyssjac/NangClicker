@@ -71,15 +71,18 @@ namespace NangClicker.HexWave
                     view.bodies[j].SetPropertyBlock(properties);
                 }
                 view.label.enabled=!HideLabels;
-                string symbol=Symbol(state.Data);
-                view.label.text=state.Data.kind==HexTurretKind.Cannon?
-                    $"{symbol}  {state.StoredEnergy:0.0} / {state.Data.requiredEnergy:0.0}"+
-                    "":
-                    cooling?$"{symbol}  {state.CooldownUntil-map.World.Time:0.0}s":
-                    state.Collected>0?$"{symbol}  [{state.Collected}]":symbol;
-                view.label.text = cooling ? symbol + " BROKEN\n<size=75%>Select same type to repair</size>" :
-                    view.label.text + $"\n<size=75%>DUR {state.UsesLeft}/{state.Data.uses}" + (state.EffectActive ? " · ATTRACTING" : "") + "</size>";
-                view.label.color=cooling?new Color(1,0.40f,0.48f):Color.white;
+                if (!HideLabels)
+                {
+                    string symbol=Symbol(state.Data);
+                    view.label.text=state.Data.kind==HexTurretKind.Cannon?
+                        $"{symbol}  {state.StoredEnergy:0.0} / {state.Data.requiredEnergy:0.0}"+
+                        "":
+                        cooling?$"{symbol}  {state.CooldownUntil-map.World.Time:0.0}s":
+                        state.Collected>0?$"{symbol}  [{state.Collected}]":symbol;
+                    view.label.text = cooling ? symbol + " BROKEN\n<size=75%>Select same type to repair</size>" :
+                        view.label.text + $"\n<size=75%>DUR {state.UsesLeft}/{state.Data.uses}" + (state.EffectActive ? " · ATTRACTING" : "") + "</size>";
+                    view.label.color=cooling?new Color(1,0.40f,0.48f):Color.white;
+                }
                 for(int i=0;i<view.ports.Length;i++)
                 {
                     bool input=i<state.Data.inputs.Length;
@@ -198,4 +201,3 @@ namespace NangClicker.HexWave
         private void OnDestroy(){if(bodyMaterial!=null)Destroy(bodyMaterial);if(lineMaterial!=null)Destroy(lineMaterial);}
     }
 }
-

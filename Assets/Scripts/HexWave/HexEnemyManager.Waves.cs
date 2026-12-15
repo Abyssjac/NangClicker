@@ -22,6 +22,10 @@ namespace NangClicker.HexWave
             public Transform view;
             public HexEnemyBounceVisual bounce;
             public int hp;
+            public int eclipseHealth;
+            public float eclipseSpeed;
+            public bool boss;
+            public Transform healthFill;
             public HexTrainingTarget training;
             public TMP_Text healthText;
             public HexCoordinate from, to, cell;
@@ -41,6 +45,7 @@ namespace NangClicker.HexWave
             public double time;
             public HexEnemyProperty enemy;
             public HexEnemyPortal source;
+            public bool boss;
         }
 
         private readonly List<MovingEnemy> movingEnemies = new List<MovingEnemy>();
@@ -157,7 +162,7 @@ namespace NangClicker.HexWave
 
         private void TickPortalWaves(float dt)
         {
-            if (!wavesReady || wavesCleared || (!showcase && targetPointsRemaining <= 0)) return;
+            if (!wavesReady || wavesCleared || ((!showcase || eclipse) && targetPointsRemaining <= 0)) return;
             simulationClock += dt;
             if(preferOpenCells)CountOccupants();
 
@@ -172,7 +177,17 @@ namespace NangClicker.HexWave
                 var enemy = movingEnemies[i];
                 enemy.previousPosition = enemy.position;
                 if (!AdvanceEnemy(enemy, dt)) continue;
-                if(showcase){Escaped++;RemoveEnemy(i);continue;}
+                if (showcase)
+                {
+                    Escaped++;
+                    RemoveEnemy(i);
+                    if (eclipse)
+                    {
+                        RecordGoal(1, enemy.boss ? EclipseBossDamage : enemy.data.baseDamage);
+                        if (targetPointsRemaining == 0) return;
+                    }
+                    continue;
+                }
                 if (enemy.data.infiniteHealth)
                 {
                     enemy.from = enemy.to = enemy.cell = activePortal.Cell;
@@ -190,8 +205,9 @@ namespace NangClicker.HexWave
             while(spawnIndex<pendingSpawns.Count && pendingSpawns[spawnIndex].time<=simulationClock)
             {
                 var request=pendingSpawns[spawnIndex];
-                if(!TrySpawnCell(request.source,out var cell))break;
-                CreateMovingEnemy(request.enemy,cell,true,request.enemy.infiniteHealth);
+                var cell = request.source.Cell;
+                if (!eclipse && !TrySpawnCell(request.source, out cell)) break;
+                CreateMovingEnemy(request.enemy,cell,true,request.enemy.infiniteHealth,request.boss);
                 spawnIndex++;
                 spawned=true;
             }
@@ -227,7 +243,7 @@ namespace NangClicker.HexWave
             waveLabel.text = message;
         }
 
-        private MovingEnemy CreateMovingEnemy(HexEnemyProperty data,HexCoordinate cell,bool canMove,bool invincible)
+        private MovingEnemy CreateMovingEnemy(HexEnemyProperty data,HexCoordinate cell,bool canMove,bool invincible, bool boss = false)
         {
             var instance = new GameObject(data.displayName, typeof(HexFacingCamera));
             instance.transform.SetParent(transform, true);
@@ -238,10 +254,12 @@ namespace NangClicker.HexWave
             instance.transform.localScale = Vector3.one * data.visualSize / (spriteHeight * Mathf.Clamp(data.visibleHeightFraction,0.01f,1));
             var position = waveManager.GetSimulationSurface(cell);
             instance.transform.position = position + Vector3.up * 0.025f;
-            var healthText = CreateHealthText(instance.transform, data);
-            var bounce=instance.AddComponent<HexEnemyBounceVisual>();bounce.Initialize(body.transform,data,healthText.transform);
+            var healthText = eclipse ? null : CreateHealthText(instance.transform, data);
+            var bounce=instance.AddComponent<HexEnemyBounceVisual>();
             var enemy=new MovingEnemy
             { bounce=bounce, data = data, hp = data.maxHealth, healthText = healthText, from = cell, to = cell, cell = cell, home=cell, canMove=canMove,invincible=invincible, position = position, previousPosition = position, view = instance.transform };
+            if (eclipse) InitializeEclipseEnemy(enemy, sprite, boss);
+            bounce.Initialize(body.transform,data,eclipse ? enemy.healthFill.parent : healthText.transform);
             movingEnemies.Add(enemy);return enemy;
         }
 
@@ -277,7 +295,8 @@ namespace NangClicker.HexWave
                     (!routes.TryGetValue(enemy.to, out int toDistance) || fromDistance < toDistance))
                 { var previous = enemy.from; enemy.from = enemy.to; enemy.to = previous; enemy.fraction = 1 - enemy.fraction; }
             }
-            float movement = (attraction != null ? attraction.Data.pullSpeed : manualSandbox && !enemy.canMove ? 0 : enemy.data.moveSpeed) * dt;
+            float movement = (attraction != null ? attraction.Data.pullSpeed : manualSandbox && !enemy.canMove ? 0 :
+                eclipse ? enemy.eclipseSpeed : enemy.data.moveSpeed) * dt;
             while (movement > 0)
             {
                 if (enemy.from == enemy.to)
@@ -285,7 +304,11 @@ namespace NangClicker.HexWave
                     if (!manualSandbox && attraction == null && enemy.cell == HexCoordinate.Origin) return true;
                     if (!manualSandbox && attraction==null)
                     {
-                        if(!PickAdvance(enemy,out enemy.to))break;
+                        if (eclipse)
+                        {
+                            if (!NextEclipseCell(enemy.from, out enemy.to)) break;
+                        }
+                        else if(!PickAdvance(enemy,out enemy.to))break;
                         if(preferOpenCells)ReserveCell(enemy.to);
                     }
                     else if (!PickRouteCell(routes, enemy.from, out enemy.to)) break;
@@ -393,13 +416,14 @@ namespace NangClicker.HexWave
                     continue;
                 }
                 enemy.hp = (int)Math.Max(0, enemy.hp - damage);
+                if (eclipse) UpdateEclipseHealth(enemy);
                 if (enemy.healthText != null) enemy.healthText.text = $"{enemy.hp} / {enemy.data.maxHealth}";
                 if(manualSandbox)RefreshSandboxLabel(enemy);
                 if (enemy.hp == 0)
                 {
                     if(showcase)Killed++;
-                    GetComponent<HexEconomyManager>()?.RewardKill(enemy.data, enemy.position);
-                    GetComponent<HexGameplayAudioController>()?.EnemyDefeated();
+                    if (!eclipse) GetComponent<HexEconomyManager>()?.RewardKill(enemy.data, enemy.position);
+                    if (!eclipse) GetComponent<HexGameplayAudioController>()?.EnemyDefeated();
                     RemoveEnemy(i);
                 }
             }

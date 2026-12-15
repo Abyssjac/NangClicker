@@ -13,6 +13,8 @@ namespace NangClicker.HexWave
         [SerializeField, HideInInspector] private Gradient heightGradient;
         [SerializeField, HideInInspector] private Color wallColor;
         [SerializeField, HideInInspector] private string colorPropertyName;
+        // Optional display compression for overlapping wave crests. Physics uses the raw height.
+        internal float VisualAmplitudeLimit { get; set; }
         private void Reset() => manager = GetComponent<HexWaveManager>();
         private void Awake()
         {
@@ -29,8 +31,13 @@ namespace NangClicker.HexWave
             for (int i = 0; i < manager.CellCount; i++)
             {
                 var cell = manager.GetCellView(i); if (cell == null) continue;
-                float h = Mathf.Lerp(manager.GetPreviousHeight(i), manager.GetCurrentHeight(i), interpolation)
-                    + manager.GetTerrainHeight(cell.Coordinate);
+                float h = Mathf.Lerp(manager.GetPreviousHeight(i), manager.GetCurrentHeight(i), interpolation);
+                if (VisualAmplitudeLimit > 0)
+                {
+                    float v = h / VisualAmplitudeLimit;
+                    h /= Mathf.Sqrt(1 + v * v);
+                }
+                h += manager.GetTerrainHeight(cell.Coordinate);
                 var before = cell.transform.localPosition; cell.ApplyHeight(h);
                 moved |= before != cell.transform.localPosition;
             }
