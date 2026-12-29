@@ -807,7 +807,7 @@ namespace NangClicker.HexWave
         {
             random = useFixedRandomSeed
                 ? new System.Random(randomSeed)
-                : new System.Random(Environment.TickCount ^ GetInstanceID());
+                : new System.Random(Environment.TickCount ^ GetEntityId().GetHashCode());
         }
 
         private void ResetClock()

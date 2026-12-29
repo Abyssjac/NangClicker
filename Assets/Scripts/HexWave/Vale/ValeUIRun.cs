@@ -204,7 +204,7 @@ namespace NangClicker.HexWave
                     v.charges[i].color=Tints[i];
                     continue;
                 }
-                v.charges[i].SetText("{0} / {1}",mage.Remaining(i),mage.Capacity(i));
+                v.charges[i].SetText("{0} / {1}",(float)mage.Remaining(i),(float)mage.Capacity(i));
                 v.charges[i].color=mage.Remaining(i)>0?Tints[i]:Coral;
             }
             v.speed.text=fast?"2x":"1x";

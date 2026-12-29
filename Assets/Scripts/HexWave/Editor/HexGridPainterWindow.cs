@@ -329,9 +329,9 @@ namespace NangClicker.HexWave.Editor
                 c=HexCoordinate.FromLocalPosition(manager.CellsRoot.InverseTransformPoint(ray.GetPoint(t)),manager.Spacing);
             }
             if(HandleSceneRightErase(view,e,c))return;
-            if(e.isMouse){sceneHoveredCell=c;hoveredSceneView=view.GetInstanceID();}
+            if(e.isMouse){sceneHoveredCell=c;hoveredSceneView=view;}
             if(e.type==EventType.MouseLeaveWindow)sceneHoveredCell=null;
-            if(sceneHoveredCell.HasValue&&hoveredSceneView==view.GetInstanceID())HandleRotationKey(e,sceneHoveredCell.Value);
+            if(sceneHoveredCell.HasValue&&hoveredSceneView==view)HandleRotationKey(e,sceneHoveredCell.Value);
             Vector3 center=cells.TryGetValue(c,out var existing)&&existing!=null?existing.SurfacePoint:
                 manager.CellsRoot.TransformPoint(c.ToLocalPosition(manager.Spacing,HexColumnMeshBuilder.TopDatum));
             var points=new Vector3[7];float radius=manager.CellPrefab!=null?manager.CellPrefab.ColumnRadius:0.6f;

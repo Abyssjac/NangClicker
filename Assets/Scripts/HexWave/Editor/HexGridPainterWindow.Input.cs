@@ -7,11 +7,11 @@ namespace NangClicker.HexWave.Editor
     public sealed partial class HexGridPainterWindow
     {
         private HexCoordinate? canvasHoveredCell,sceneHoveredCell;
-        private int hoveredSceneView;
+        private SceneView hoveredSceneView;
         private bool sceneRightPending;
         private Vector2 sceneRightStart;
         private HexCoordinate sceneRightCell;
-        private int sceneRightView;
+        private SceneView sceneRightView;
 
         private void StartPaint(HexCoordinate coordinate,int button)
         {
@@ -59,7 +59,7 @@ namespace NangClicker.HexWave.Editor
             if(e.rawType==EventType.MouseDown&&e.button==1)
             {
                 sceneRightPending=true;sceneRightStart=e.mousePosition;sceneRightCell=coordinate;
-                sceneRightView=view.GetInstanceID();
+                sceneRightView=view;
                 // Do not capture RMB-down: Unity retains its native fly/navigation gesture.
             }
             if(sceneRightPending&&e.rawType==EventType.KeyDown)sceneRightPending=false;
@@ -67,7 +67,7 @@ namespace NangClicker.HexWave.Editor
                 Vector2.Distance(e.mousePosition,sceneRightStart)>4)sceneRightPending=false;
             if(e.rawType==EventType.MouseUp&&e.button==1)
             {
-                bool click=sceneRightPending&&sceneRightView==view.GetInstanceID()&&
+                bool click=sceneRightPending&&sceneRightView==view&&
                     Vector2.Distance(e.mousePosition,sceneRightStart)<=4;
                 sceneRightPending=false;
                 if(click){StartPaint(sceneRightCell,1);EndStroke();e.Use();return true;}

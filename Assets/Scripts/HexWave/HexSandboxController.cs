@@ -153,7 +153,7 @@ namespace NangClicker.HexWave
             window.x=Mathf.Clamp(window.x,0,Mathf.Max(0,Screen.width-window.width));
             window.y=Mathf.Clamp(window.y,0,Mathf.Max(0,Screen.height-60));
             var requested=window;requested.height=1;
-            window=GUILayout.Window(GetInstanceID(),requested,DrawWindow,"",windowStyle);
+            window=GUILayout.Window(GetEntityId().GetHashCode(),requested,DrawWindow,"",windowStyle);
             if(Event.current.type==EventType.Repaint)inputRect=window;
             else{inputRect.position=window.position;inputRect.width=window.width;}
         }
